@@ -1,78 +1,248 @@
 #!/usr/bin/env bash
-# Install a curated PHP/Laravel profile from verified GitHub Release assets.
+# Compile a VERIFIED official PHP.net source archive from a versioned GitHub
+# snapshot. Keep 8.3, 8.4 and 8.5 isolated; never change /usr/bin/php.
 set -Eeuo pipefail
+umask 022
 REPO='mohammadhejazirad/iran-vps-packages'
 PHP_MINOR="${PHP_MINOR:-8.4}"
-[[ "$PHP_MINOR" =~ ^8\.(4|5)$ ]] || { echo 'PHP_MINOR must be 8.4 or 8.5' >&2; exit 2; }
-[[ "$EUID" -eq 0 ]] || { echo 'Run with sudo/root.' >&2; exit 2; }
-[[ -r /etc/os-release ]] || exit 2
+PHP_VERSION="${PHP_VERSION:-}"
+[[ "$PHP_MINOR" =~ ^8\.(3|4|5)$ ]] || { echo "Choose PHP_MINOR=8.3, 8.4 or 8.5" >&2; exit 2; }
+[[ -z "$PHP_VERSION" || "$PHP_VERSION" =~ ^8\.(3|4|5)\.[0-9]+$ ]] || exit 2
+[[ -z "$PHP_VERSION" || "$PHP_VERSION" == "$PHP_MINOR".* ]] || exit 2
+[[ "$EUID" -eq 0 ]] || { echo "Run as root with sudo." >&2; exit 2; }
 . /etc/os-release
-[[ "$ID" == ubuntu && "$VERSION_CODENAME" == noble && "$(dpkg --print-architecture)" == amd64 ]] || {
-  echo 'Only Ubuntu 24.04 amd64 is supported by this package mirror.' >&2; exit 2;
+[[ "$ID" == ubuntu && "$VERSION_CODENAME" == noble ]] || {
+  echo "Only Ubuntu Server 24.04 (noble) is supported" >&2; exit 2;
 }
-for cmd in curl jq sha256sum dpkg-deb apt-get flock; do command -v "$cmd" >/dev/null || exit 2; done
-exec 9>/var/lock/ivps-php-install.lock
-flock -n 9 || { echo 'Another PHP install is running' >&2; exit 2; }
+[[ "$(dpkg --print-architecture)" == amd64 ]] || {
+  echo "Only amd64 is supported" >&2; exit 2;
+}
+for cmd in curl jq gpg sha256sum tar make gcc dpkg apt-get flock systemctl; do
+  command -v "$cmd" >/dev/null || { echo "Missing prerequisite: $cmd" >&2; exit 2; }
+done
+exec 9>"/var/lock/ivps-official-php-install.lock"
+flock -n 9 || { echo "Another official PHP installation is in progress" >&2; exit 1; }
+
+case "$PHP_MINOR" in
+  8.3) approved=(1198C0117593497A5EC5C199286AF1F9897469DC AFD8691FDAEDF03BDF6E460563F15A9B715376CA C28D937575603EB4ABB725861C0779DC5C0A9DE4) ;;
+  8.4) approved=(AFD8691FDAEDF03BDF6E460563F15A9B715376CA 9D7F99A0CB8F05C8A6958D6256A97AF7600A39A6 0616E93D95AF471243E26761770426E17EBBB3DD) ;;
+  8.5) approved=(1198C0117593497A5EC5C199286AF1F9897469DC 49D9AF6BC72A80D6691719C8AA23F5BE9C7097D4 D95C03BC702BE9515344AE3374E44BC9067701A5) ;;
+esac
+
 work="$(mktemp -d)"
-trap 'rm -rf -- "$work"' EXIT
-prefix="php$(tr -d . <<< "$PHP_MINOR")-noble-amd64-"
-curl --proto '=https' --tlsv1.2 -fL --retry 4 --connect-timeout 20 --max-time 120 \
-  "https://api.github.com/repos/$REPO/releases?per_page=100" -o "$work/releases.json"
-tag="$(jq -er --arg prefix "$prefix" \
-  '[.[] | select(.draft==false and .prerelease==false and (.tag_name|startswith($prefix)))]
-   | sort_by(.published_at) | reverse | .[0].tag_name // empty' "$work/releases.json")" || {
-  echo 'No published PHP release. Open GitHub Actions > Sync PHP Packages.' >&2; exit 1;
+new_install=""
+committed=0
+cleanup() {
+  status=$?
+  if [[ "$committed" == 0 && -n "$new_install" ]]; then
+    case "$new_install" in
+      /opt/iran-vps/php/8.[345]/releases/8.[345].*) rm -rf -- "$new_install" ;;
+    esac
+  fi
+  rm -rf -- "$work"
+  exit "$status"
 }
-[[ "$tag" =~ ^php8(4|5)-noble-amd64-[A-Za-z0-9._-]+$ ]] || exit 1
-jq --arg tag "$tag" '[.[] | select(.tag_name==$tag)] | .[0]' "$work/releases.json" > "$work/release.json"
-for name in SHA256SUMS manifest.json; do
-  url="$(jq -er --arg name "$name" \
-    '[.assets[] | select(.name==$name) | .browser_download_url] | if length==1 then .[0] else empty end' \
-    "$work/release.json")"
-  [[ "$url" == "https://github.com/$REPO/releases/download/$tag/"* ]] || exit 1
-  curl --proto '=https' --tlsv1.2 -fL --retry 4 --connect-timeout 20 --max-time 180 "$url" -o "$work/$name"
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+mkdir -m 0700 "$work/gnupg"
+api="https://api.github.com/repos/$REPO/releases?per_page=100"
+curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fLSs \
+  --retry 4 --connect-timeout 20 --max-time 120 "$api" -o "$work/releases.json"
+jq -e 'type == "array"' "$work/releases.json" >/dev/null || exit 1
+
+if [[ -z "$PHP_VERSION" ]]; then
+  # API output is versioned and releases with other product families are ignored.
+  PHP_VERSION="$(jq -er --arg minor "$PHP_MINOR" '
+    [.[] | select(.draft == false and .prerelease == false)
+      | .tag_name | select(startswith("php-src-"+$minor+"."))]
+    | map(sub("^php-src-";""))
+    | map(split(".") | map(tonumber))
+    | sort | last | join(".") // empty
+  ' "$work/releases.json")" || { echo "No published official PHP $PHP_MINOR source release" >&2; exit 1; }
+fi
+tag="php-src-$PHP_VERSION"
+jq --arg tag "$tag" '[.[] | select(.tag_name==$tag and .draft==false and .prerelease==false)]
+  | if length == 1 then .[0] else empty end' "$work/releases.json" > "$work/release.json"
+jq -e '.tag_name and (.assets|length==5)' "$work/release.json" >/dev/null || {
+  echo "Official PHP source release missing or incomplete" >&2; exit 1;
+}
+file="php-$PHP_VERSION.tar.xz"
+download_asset() {
+  local name="$1" url
+  url="$(jq -er --arg name "$name" '
+    [.assets[] | select(.name == $name) | .browser_download_url]
+    | if length == 1 then .[0] else empty end
+  ' "$work/release.json")"
+  [[ "$url" == "https://github.com/$REPO/releases/download/$tag/$name" ]] || {
+    echo "Untrusted release asset URL for $name" >&2; exit 1;
+  }
+  curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fLSs \
+    --retry 4 --connect-timeout 20 --max-time 900 "$url" -o "$work/$name"
+}
+for name in "$file" "$file.asc" php-release-signer.asc SHA256SUMS manifest.json; do
+  download_asset "$name"
 done
-jq -e --arg tag "$tag" --arg php "$PHP_MINOR" \
-  '.schema==1 and .family=="php" and .release_tag==$tag and .php_minor==$php
-   and .ubuntu_codename=="noble" and .architecture=="amd64"
-   and (.included_packages|type=="array" and length>=10)' "$work/manifest.json" >/dev/null || exit 1
-# Allow only package filenames present in SHA256SUMS and exact Release assets.
-mapfile -t names < <(awk '{print $2}' "$work/SHA256SUMS")
-[[ "${#names[@]}" -ge 10 ]] || exit 1
-declare -A seen=()
-for name in "${names[@]}"; do
-  [[ "$name" =~ ^[a-zA-Z0-9.+-]+_[a-zA-Z0-9.:~+%-]+_(amd64|all)\.deb$ ]] || exit 1
-  [[ -z "${seen[$name]:-}" ]] || exit 1
-  seen["$name"]=1
-  url="$(jq -er --arg name "$name" \
-    '[.assets[] | select(.name==$name) | .browser_download_url] | if length==1 then .[0] else empty end' \
-    "$work/release.json")"
-  [[ "$url" == "https://github.com/$REPO/releases/download/$tag/"* ]] || exit 1
-  curl --proto '=https' --tlsv1.2 -fL --retry 4 --connect-timeout 20 --max-time 900 "$url" -o "$work/$name"
-done
+[[ "$(wc -l < "$work/SHA256SUMS")" == 3 ]] || exit 1
 (cd "$work" && sha256sum -c SHA256SUMS)
-mapfile -t expected_pkgs < <(jq -r '.included_packages[]' "$work/manifest.json")
-[[ "${#names[@]}" -eq "${#expected_pkgs[@]}" ]] || exit 1
-for pkg in "${expected_pkgs[@]}"; do
-  matches=0
-  for name in "${names[@]}"; do
-    [[ "$(dpkg-deb -f "$work/$name" Package)" != "$pkg" ]] || matches=$((matches+1))
-  done
-  [[ "$matches" -eq 1 ]] || { echo "Wrong package set: $pkg" >&2; exit 1; }
+jq -e --arg tag "$tag" --arg version "$PHP_VERSION" --arg minor "$PHP_MINOR" --arg filename "$file" '
+  .schema == 2 and .family == "php" and .distribution == "official-php-net-source"
+  and .release_tag == $tag and .version == $version and .minor == $minor
+  and .source_file == $filename and
+  (.source_url == ("https://www.php.net/distributions/"+$filename)) and
+  (.source_sha256 | test("^[a-f0-9]{64}$")) and
+  (.signer_fingerprint | test("^[A-F0-9]{40}$"))
+' "$work/manifest.json" >/dev/null || exit 1
+hash="$(jq -r '.source_sha256' "$work/manifest.json")"
+[[ "$(sha256sum "$work/$file" | cut -d' ' -f1)" == "$hash" ]] || {
+  echo "Official PHP source digest differs from release manifest" >&2; exit 1;
+}
+signer="$(gpg --batch --show-keys --with-colons "$work/php-release-signer.asc" |
+  awk -F: '$1=="fpr" {print $10;exit}')"
+[[ "$signer" == "$(jq -r '.signer_fingerprint' "$work/manifest.json")" ]] || exit 1
+allowed=0
+for fp in "${approved[@]}"; do
+  [[ "$signer" != "$fp" ]] || allowed=1
 done
-for name in "${names[@]}"; do
-  pkgarch="$(dpkg-deb -f "$work/$name" Architecture)"
-  [[ "$pkgarch" == amd64 || "$pkgarch" == all ]] || exit 1
-done
-cd "$work"
-# APT retains responsibility for Ubuntu OS dependencies; no insecure repositories are added.
+(( allowed == 1 )) || { echo "Unapproved official PHP branch signing key" >&2; exit 1; }
+gpg --batch --homedir "$work/gnupg" --import "$work/php-release-signer.asc" >/dev/null 2>&1
+gpg --batch --homedir "$work/gnupg" --status-fd 1 \
+  --verify "$work/$file.asc" "$work/$file" > "$work/signature-status.txt" || {
+  echo "Upstream PHP GPG signature invalid" >&2; exit 1;
+}
+primary="$(awk '/^\[GNUPG:\] VALIDSIG / {print $NF;exit}' "$work/signature-status.txt")"
+[[ "$primary" == "$signer" ]] || { echo "Unexpected PHP signature signer" >&2; exit 1; }
+echo "Verified upstream PHP $PHP_VERSION source, SHA-256 and release-manager GPG signature."
+
+# All installed PHP interpreter code is compiled from php.net sources.
+# Build toolchain and third-party *library dependencies* come from configured
+# Ubuntu OS repositories; no Sury PHP package or nonofficial PHP mirror is used.
+deps=(
+  build-essential pkg-config autoconf bison re2c xz-utils ca-certificates
+  libxml2-dev libssl-dev libcurl4-openssl-dev libsqlite3-dev
+  libonig-dev libzip-dev libicu-dev libpq-dev
+  libpng-dev libjpeg-dev libfreetype6-dev libreadline-dev
+  libargon2-dev libsodium-dev
+)
 export DEBIAN_FRONTEND=noninteractive
-apt-get -s install --no-install-recommends ./*.deb > "$work/plan.txt"
-if grep -q '^Remv ' "$work/plan.txt"; then
-  cat "$work/plan.txt" >&2
-  echo 'APT would remove existing packages; aborting.' >&2
+apt-get update
+apt-get -s install -y --no-install-recommends "${deps[@]}" > "$work/apt-plan.txt"
+if grep -q '^Remv ' "$work/apt-plan.txt"; then
+  echo "APT would remove an installed package; aborting" >&2
   exit 1
 fi
-apt-get install -y --no-install-recommends ./*.deb
-"php$PHP_MINOR" -v
-if command -v systemctl >/dev/null; then systemctl --no-pager --full status "php${PHP_MINOR}-fpm" || true; fi
+apt-get install -y --no-install-recommends "${deps[@]}"
+
+root="/opt/iran-vps/php/$PHP_MINOR"
+prefix="$root/releases/$PHP_VERSION"
+[[ ! -e "$prefix" && ! -L "$prefix" ]] || {
+  echo "PHP $PHP_VERSION target already exists; refusing to overwrite: $prefix" >&2; exit 1;
+}
+mkdir -p "$root/releases"
+new_install="$prefix"
+mkdir -p "$work/source"
+tar -xJf "$work/$file" --strip-components=1 -C "$work/source"
+cd "$work/source"
+./configure \
+  --prefix="$prefix" \
+  --with-config-file-path="$prefix/etc" \
+  --with-config-file-scan-dir="$prefix/etc/conf.d" \
+  --enable-fpm --with-fpm-user=www-data --with-fpm-group=www-data \
+  --enable-opcache --enable-mbstring --enable-bcmath --enable-intl \
+  --enable-sockets --enable-pcntl --enable-exif \
+  --with-curl --with-openssl --with-zlib --with-zip \
+  --with-pdo-mysql=mysqlnd --with-mysqli=mysqlnd \
+  --with-pgsql --with-pdo-pgsql \
+  --with-sqlite3 --with-pdo-sqlite \
+  --enable-gd --with-jpeg --with-freetype \
+  --with-readline --with-password-argon2 --with-sodium
+jobs="$(nproc)"
+(( jobs <= 4 )) || jobs=4
+make -j "$jobs"
+make install
+test -x "$prefix/bin/php"
+test -x "$prefix/sbin/php-fpm"
+[[ "$("$prefix/bin/php" -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')" == "$PHP_MINOR" ]] || exit 1
+"$prefix/bin/php" -m > "$work/modules"
+for ext in curl mbstring xml zip bcmath intl mysqli pdo_mysql pdo_pgsql pdo_sqlite gd openssl; do
+  grep -Fxi "$ext" "$work/modules" >/dev/null || {
+    echo "Missing required official-source PHP extension: $ext" >&2; exit 1;
+  }
+done
+
+install -d -m 0755 "$prefix/etc/conf.d" /etc/iran-vps/php/"$PHP_MINOR"
+cp php.ini-production "$prefix/etc/php.ini"
+printf '\\n; Enable official OPcache extension\\nzend_extension=opcache\\n' >> "$prefix/etc/php.ini"
+
+# Never change the OS php alternative. Keep all minor branches side-by-side.
+# Service listens on a private, version-specific Unix socket (no public port).
+unit="ivps-php${PHP_MINOR//./}.service"
+service_dir="/etc/iran-vps/php/$PHP_MINOR"
+if [[ ! -e "$service_dir/fpm.conf" ]]; then
+  cat > "$service_dir/fpm.conf" <<FPM
+[global]
+pid = /run/ivps-php${PHP_MINOR//./}/php-fpm.pid
+error_log = /var/log/ivps-php${PHP_MINOR//./}.log
+daemonize = no
+[www]
+user = www-data
+group = www-data
+listen = /run/ivps-php${PHP_MINOR//./}/fpm.sock
+listen.owner = www-data
+listen.group = www-data
+listen.mode = 0660
+pm = dynamic
+pm.max_children = 5
+pm.start_servers = 2
+pm.min_spare_servers = 1
+pm.max_spare_servers = 3
+FPM
+fi
+unit_path="/etc/systemd/system/$unit"
+if [[ ! -e "$unit_path" ]]; then
+  cat > "$unit_path" <<UNIT
+[Unit]
+Description=Official PHP.net $PHP_MINOR FastCGI Process Manager (Iran VPS Packages)
+After=network.target
+[Service]
+Type=simple
+ExecStart=$root/current/sbin/php-fpm --nodaemonize --fpm-config $service_dir/fpm.conf
+RuntimeDirectory=ivps-php${PHP_MINOR//./}
+RuntimeDirectoryMode=0755
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectKernelTunables=true
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
+UNIT
+fi
+[[ ! -d "$root/current" || -L "$root/current" ]] || {
+  echo "Refusing to replace a real current directory" >&2; exit 1;
+}
+previous=""
+[[ ! -L "$root/current" ]] || previous="$(readlink "$root/current")"
+temp_link="$root/.current.$$.tmp"
+ln -s "$prefix" "$temp_link"
+mv -Tf "$temp_link" "$root/current"
+systemctl daemon-reload
+if ! systemctl enable --now "$unit" || ! systemctl restart "$unit"; then
+  echo "FPM health check failed; restoring former active PHP version" >&2
+  if [[ -n "$previous" ]]; then
+    ln -s "$previous" "$root/.rollback.$$.tmp"
+    mv -Tf "$root/.rollback.$$.tmp" "$root/current"
+    systemctl restart "$unit" || true
+  else
+    systemctl disable --now "$unit" || true
+    rm -f "$root/current"
+  fi
+  exit 1
+fi
+systemctl is-active --quiet "$unit" || exit 1
+committed=1
+echo "Installed official PHP.net source $PHP_VERSION under $prefix"
+echo "CLI: $root/current/bin/php"
+echo "PHP-FPM: $unit"
+echo "Unix socket: /run/ivps-php${PHP_MINOR//./}/fpm.sock"
+echo "System-wide /usr/bin/php was NOT changed."
