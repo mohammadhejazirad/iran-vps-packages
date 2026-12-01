@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+cd "$(dirname "$0")/.."
+for path in README.md SECURITY.md LICENSE .github/workflows/validate.yml \
+  .github/workflows/sync-docker.yml .github/workflows/sync-php.yml \
+  scripts/install/docker.sh scripts/install/php.sh scripts/install/system.sh \
+  scripts/sync/docker.sh scripts/sync/php.sh docs/fa/installation.md docs/en/installation.md; do
+  test -s "$path" || { echo "Missing file: $path" >&2; exit 1; }
+done
+while IFS= read -r -d '' file; do
+  bash -n "$file"
+  head -n1 "$file" | grep -qx '#!/usr/bin/env bash' || { echo "Not Bash: $file" >&2; exit 1; }
+done < <(find scripts tests -type f -name '*.sh' -print0)
+! grep -R -nE 'trusted=yes|allow-unauthenticated|--insecure|--no-check-certificate' scripts/ 
+echo 'Shell syntax, layout and security keyword checks: OK'

@@ -1,0 +1,6 @@
+{
+  "id": "github-cli",
+  "status": "planned",
+  "source": "https://cli.github.com/",
+  "description": "GitHub CLI apt/release mirroring not implemented yet"
+}

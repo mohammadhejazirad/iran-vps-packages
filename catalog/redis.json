@@ -1,0 +1,6 @@
+{
+  "id": "redis",
+  "status": "ubuntu-repo",
+  "source": "https://redis.io/docs/latest/operate/oss_and_stack/install/install-redis/install-redis-on-linux/",
+  "description": "Ubuntu redis-server, do not expose port publicly"
+}

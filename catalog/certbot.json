@@ -1,0 +1,6 @@
+{
+  "id": "certbot",
+  "status": "ubuntu-repo",
+  "source": "https://certbot.eff.org/",
+  "description": "Ubuntu certbot and python3-certbot-nginx"
+}

@@ -1,0 +1,6 @@
+{
+  "id": "postgresql",
+  "status": "ubuntu-repo",
+  "source": "https://www.postgresql.org/download/linux/ubuntu/",
+  "description": "Ubuntu repository PostgreSQL, no external repository needed"
+}

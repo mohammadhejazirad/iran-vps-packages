@@ -1,0 +1,62 @@
+name: Sync Docker Packages (Ubuntu 24.04 amd64)
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sync-docker.yml
+      - scripts/sync/docker.sh
+  schedule:
+    - cron: '17 4 * * 3'
+  workflow_dispatch:
+    inputs:
+      force_verify:
+        description: 'Re-download and compare a previously published Docker release'
+        type: boolean
+        required: false
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: docker-noble-amd64-publisher
+  cancel-in-progress: false
+jobs:
+  mirror:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install prerequisites
+        run: sudo apt-get update -qq && sudo apt-get install -y jq curl gnupg
+      - name: Acquire packages from verified official Docker APT repository
+        run: sudo OUT_DIR="$RUNNER_TEMP/docker-packages" GITHUB_ENV="$GITHUB_ENV" bash scripts/sync/docker.sh
+      - name: Create immutable versioned Release or verify an existing one
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE_VERIFY: ${{ inputs.force_verify == true && 'true' || 'false' }}
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/docker-packages"
+          tag="$(jq -er '.release_tag' manifest.json)"
+          [[ "$tag" =~ ^docker-noble-amd64-[A-Za-z0-9._-]+$ ]]
+          sha256sum -c SHA256SUMS
+          if gh release view "$tag" >/dev/null 2>&1; then
+            if [[ "$FORCE_VERIFY" == true ]]; then
+              mkdir -p "$RUNNER_TEMP/docker-verify"
+              gh release download "$tag" --dir "$RUNNER_TEMP/docker-verify"
+              (cd "$RUNNER_TEMP/docker-verify" && sha256sum -c SHA256SUMS)
+              cmp "$RUNNER_TEMP/docker-verify/SHA256SUMS" SHA256SUMS
+              cmp "$RUNNER_TEMP/docker-verify/manifest.json" manifest.json
+            fi
+            echo "Release already exists: $tag"
+            exit 0
+          fi
+          gh release create "$tag" --draft --target "$GITHUB_SHA" \
+            --title "Docker Engine packages for Ubuntu Noble (amd64)" \
+            --notes 'Selected packages from the signed Docker Official APT repository. Ubuntu dependency packages are NOT mirrored.'
+          gh release upload "$tag" ./*.deb SHA256SUMS manifest.json
+          mkdir -p "$RUNNER_TEMP/docker-verify"
+          gh release download "$tag" --dir "$RUNNER_TEMP/docker-verify"
+          (cd "$RUNNER_TEMP/docker-verify" && sha256sum -c SHA256SUMS)
+          cmp "$RUNNER_TEMP/docker-verify/manifest.json" manifest.json
+          gh release edit "$tag" --draft=false

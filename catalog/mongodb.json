@@ -1,0 +1,6 @@
+{
+  "id": "mongodb",
+  "status": "planned",
+  "source": "https://www.mongodb.com/docs/manual/tutorial/install-mongodb-on-ubuntu/",
+  "description": "Publisher-specific apt, auth and storage safety tests pending"
+}

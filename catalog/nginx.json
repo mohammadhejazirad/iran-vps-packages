@@ -1,0 +1,6 @@
+{
+  "id": "nginx",
+  "status": "ubuntu-repo",
+  "source": "https://nginx.org/en/linux_packages.html",
+  "description": "Ubuntu Nginx package; official mainline mirroring is separate future work"
+}

@@ -1,0 +1,6 @@
+{
+  "id": "chrome",
+  "status": "external",
+  "source": "https://github.com/mohammadhejazirad/install-google-chrome-server",
+  "description": "Separate Chrome for Testing Release mirror"
+}

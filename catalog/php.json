@@ -1,0 +1,6 @@
+{
+  "id": "php",
+  "status": "mirror-beta",
+  "source": "https://packages.sury.org/php/",
+  "description": "Signed Sury APT PHP 8.4/8.5 Laravel profile, Ubuntu 24.04 amd64"
+}

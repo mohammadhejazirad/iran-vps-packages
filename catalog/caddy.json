@@ -1,0 +1,6 @@
+{
+  "id": "caddy",
+  "status": "planned",
+  "source": "https://caddyserver.com/docs/install",
+  "description": "Official apt/release mirroring not implemented yet"
+}

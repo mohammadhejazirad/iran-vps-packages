@@ -1,0 +1,26 @@
+name: Validate source, manifests, and safety controls
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Bash syntax / repository layout
+        run: bash tests/check-layout.sh
+      - name: Python standard-library unit tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Manifest JSON / catalog checks
+        run: |
+          set -Eeuo pipefail
+          for file in catalog/*.json; do jq -e '.id and .status and .source' "$file" >/dev/null; done
+      - name: Reject committed archive files
+        run: |
+          set -Eeuo pipefail
+          ! git ls-files | grep -E '\.(deb|rpm|phar|zip|tar\.gz|key|pem)$'

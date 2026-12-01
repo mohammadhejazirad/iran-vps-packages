@@ -1,0 +1,6 @@
+{
+  "id": "docker",
+  "status": "mirror-beta",
+  "source": "https://docs.docker.com/engine/install/ubuntu/",
+  "description": "Official signed Docker APT, Ubuntu 24.04 amd64, Engine/CLI/containerd/Buildx/Compose"
+}

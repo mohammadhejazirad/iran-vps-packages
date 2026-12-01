@@ -1,0 +1,6 @@
+{
+  "id": "nodejs",
+  "status": "planned",
+  "source": "https://github.com/nodesource/distributions",
+  "description": "NodeSource apt or verified Node.js tarballs; secure signing/provenance needed"
+}

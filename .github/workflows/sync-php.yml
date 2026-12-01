@@ -1,0 +1,67 @@
+name: Sync PHP/Laravel packages (Sury, Ubuntu 24.04 amd64)
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sync-php.yml
+      - scripts/sync/php.sh
+  schedule:
+    - cron: '41 4 * * 3'
+  workflow_dispatch:
+    inputs:
+      force_verify:
+        description: 'Re-download and check published PHP release assets'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: php-noble-amd64-publisher
+  cancel-in-progress: false
+jobs:
+  mirror:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        minor: ['8.4', '8.5']
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Prepare prerequisites
+        run: sudo apt-get update -qq && sudo apt-get install -y jq curl gnupg
+      - name: Fetch selected packages from signed Sury APT metadata
+        env:
+          PHP_MINOR: ${{ matrix.minor }}
+        run: sudo PHP_MINOR="$PHP_MINOR" OUT_DIR="$RUNNER_TEMP/php-packages" GITHUB_ENV="$GITHUB_ENV" bash scripts/sync/php.sh
+      - name: Publish selected package snapshot or verify previously published assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE_VERIFY: ${{ inputs.force_verify == true && 'true' || 'false' }}
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/php-packages"
+          tag="$(jq -er '.release_tag' manifest.json)"
+          [[ "$tag" =~ ^php8(4|5)-noble-amd64-[A-Za-z0-9._-]+$ ]]
+          sha256sum -c SHA256SUMS
+          if gh release view "$tag" >/dev/null 2>&1; then
+            if [[ "$FORCE_VERIFY" == true ]]; then
+              mkdir -p "$RUNNER_TEMP/php-verify"
+              gh release download "$tag" --dir "$RUNNER_TEMP/php-verify"
+              (cd "$RUNNER_TEMP/php-verify" && sha256sum -c SHA256SUMS)
+              cmp "$RUNNER_TEMP/php-verify/SHA256SUMS" SHA256SUMS
+              cmp "$RUNNER_TEMP/php-verify/manifest.json" manifest.json
+            fi
+            echo "Already published: $tag"
+            exit 0
+          fi
+          gh release create "$tag" --draft --target "$GITHUB_SHA" \
+            --title "PHP / Laravel selected Sury packages $tag" \
+            --notes 'Signed Sury APT source packages, selective mirror only. Remaining Ubuntu dependencies require OS mirrors.'
+          gh release upload "$tag" ./*.deb SHA256SUMS manifest.json
+          mkdir -p "$RUNNER_TEMP/php-verify"
+          gh release download "$tag" --dir "$RUNNER_TEMP/php-verify"
+          (cd "$RUNNER_TEMP/php-verify" && sha256sum -c SHA256SUMS)
+          cmp "$RUNNER_TEMP/php-verify/manifest.json" manifest.json
+          gh release edit "$tag" --draft=false

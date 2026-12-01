@@ -1,0 +1,18 @@
+# Never commit vendor binaries or secrets.
+/dist/
+/work/
+/cache/
+*.deb
+*.rpm
+*.zip
+*.tar.gz
+*.phar
+*.key
+*.pem
+.env
+.env.*
+!.env.example
+*.swp
+.DS_Store
+__pycache__/
+.pytest_cache/

@@ -1,0 +1,6 @@
+{
+  "id": "composer",
+  "status": "external",
+  "source": "https://getcomposer.org/download/",
+  "description": "Verified upstream installer via SHA-384, requires upstream availability"
+}

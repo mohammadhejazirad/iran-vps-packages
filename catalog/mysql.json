@@ -1,0 +1,6 @@
+{
+  "id": "mysql",
+  "status": "ubuntu-repo",
+  "source": "https://dev.mysql.com/doc/refman/en/linux-installation-apt-repo.html",
+  "description": "Ubuntu mysql-server package, no external mirror needed"
+}

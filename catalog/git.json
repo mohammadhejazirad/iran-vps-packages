@@ -1,0 +1,6 @@
+{
+  "id": "git",
+  "status": "ubuntu-repo",
+  "source": "https://git-scm.com/downloads/linux",
+  "description": "Ubuntu git package"
+}
