@@ -71,6 +71,28 @@ for pkg in "${packages[@]}"; do
   arch="$(dpkg-deb -f "${matches[0]}" Architecture)"
   [[ "$arch" == amd64 || "$arch" == all ]] || exit 1
 done
+# GitHub Releases rewrites reserved characters such as %3a and ~ in asset names.
+# Name archives from the authenticated Debian control metadata using an
+# ASCII-safe version component BEFORE checksums and upload. Preserve the
+# package's real Version field inside the .deb; never rewrite package bytes.
+for original in ./*.deb; do
+  package_name="$(dpkg-deb -f "$original" Package)"
+  package_version="$(dpkg-deb -f "$original" Version)"
+  package_arch="$(dpkg-deb -f "$original" Architecture)"
+  [[ "$package_name" =~ ^[a-z0-9][a-z0-9.+-]*$ ]] || exit 1
+  [[ "$package_version" =~ ^[A-Za-z0-9.:~+%-]+$ ]] || exit 1
+  [[ "$package_arch" == amd64 || "$package_arch" == all ]] || exit 1
+  safe_version="$(printf '%s' "$package_version" | sed 's/[^A-Za-z0-9.+-]/-/g')"
+  safe_name="${package_name}_${safe_version}_${package_arch}.deb"
+  if [[ "$original" != "./$safe_name" ]]; then
+    [[ ! -e "$safe_name" ]] || { echo "Refusing filename collision: $safe_name" >&2; exit 1; }
+    mv -- "$original" "$safe_name"
+  fi
+done
+# Fail closed if a future archive name would be rewritten by GitHub.
+for archive in ./*.deb; do
+  [[ "${archive#./}" =~ ^[A-Za-z0-9._+-]+$ ]] || { echo "Unsafe asset filename: $archive" >&2; exit 1; }
+done
 sha256sum -- *.deb > SHA256SUMS
 sha256sum -c SHA256SUMS
 php_version="$(dpkg-deb -f "$(find . -maxdepth 1 -name "php${PHP_MINOR}-cli_*.deb" -print -quit)" Version)"
