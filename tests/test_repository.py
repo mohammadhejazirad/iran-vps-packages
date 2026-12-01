@@ -50,6 +50,14 @@ class RepositoryTests(unittest.TestCase):
             self.assertIn('Draft release', workflow)
             self.assertIn('sha256sum -c SHA256SUMS', workflow)
 
+    def test_sync_normalizes_release_asset_names(self):
+        for name in ('docker', 'php'):
+            source = (ROOT / f'scripts/sync/{name}.sh').read_text()
+            self.assertIn('package_version="$(dpkg-deb -f "$original" Version)"', source)
+            self.assertIn("sed 's/[^A-Za-z0-9.+-]/-/g'", source)
+            self.assertIn('safe_name="${package_name}_${safe_version}_${package_arch}.deb"', source)
+            self.assertLess(source.index('safe_name='), source.index('sha256sum -- *.deb > SHA256SUMS'))
+
     def test_php_opcache_package_follows_php_version(self):
         php = (ROOT / 'scripts/sync/php.sh').read_text()
         self.assertIn('if [[ "$PHP_MINOR" == "8.4" ]]; then', php)
