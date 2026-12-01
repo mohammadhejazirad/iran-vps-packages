@@ -32,9 +32,22 @@ official_download() {
     --compressed --fail --silent --show-error --location --max-redirs 3 \
     --retry 4 --connect-timeout 20 --max-time 360 \
     --output "$output" --write-out '%{url_effective}' "$url")"
-  [[ "$effective" == https://getcomposer.org/* ]] || {
-    echo "Non-official Composer redirect blocked: $effective" >&2; exit 1;
-  }
+  # Composer.org officially redirects versioned .asc signature files to a
+  # GitHub Release asset. Restrict this exception to .asc AND the exact
+  # release-assets.githubusercontent.com host, never to arbitrary mirrors.
+  case "$effective" in
+    https://getcomposer.org/*) ;;
+    https://release-assets.githubusercontent.com/*)
+      [[ "$url" == https://getcomposer.org/download/*.asc ]] || {
+        echo "Non-signature Composer redirect to GitHub assets blocked" >&2; exit 1;
+      }
+      ;;
+    *)
+      host="${effective#https://}"
+      host="${host%%/*}"
+      echo "Unexpected Composer upstream redirect host blocked: $host" >&2
+      exit 1 ;;
+  esac
   [[ -s "$output" ]] || { echo "Empty upstream asset: $url" >&2; exit 1; }
 }
 
