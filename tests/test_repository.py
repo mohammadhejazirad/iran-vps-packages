@@ -125,6 +125,8 @@ class RepositoryTests(unittest.TestCase):
         self.assertIn('COMPOSER_PHP_BIN', installer)
         self.assertIn('sha256sum -c SHA256SUMS', installer)
         self.assertIn('UPSTREAM-SHA256SUM', installer)
+        self.assertIn('read -r official upstream_file', installer)
+        self.assertIn('upstream_file', installer)
         self.assertIn('composer/composer', installer)
         self.assertIn('managed-by: iran-vps-packages composer', installer)
         self.assertIn('Existing $wrapper is not managed', installer)
