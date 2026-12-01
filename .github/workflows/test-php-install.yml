@@ -1,0 +1,47 @@
+name: Verify official PHP source install on clean Ubuntu
+on:
+  workflow_run:
+    workflows: ["Mirror official PHP.net source (8.3, 8.4, 8.5)"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install-smoke:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        minor: ['8.3', '8.4', '8.5']
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Prepare smoke-test prerequisites
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends jq curl gnupg xz-utils
+      - name: Compile and start isolated official PHP-FPM
+        env:
+          PHP_MINOR: ${{ matrix.minor }}
+        run: sudo PHP_MINOR="$PHP_MINOR" bash scripts/install/php.sh
+      - name: Assert PHP CLI, extension set, and independent FPM service
+        env:
+          PHP_MINOR: ${{ matrix.minor }}
+        run: |
+          set -Eeuo pipefail
+          bin="/opt/iran-vps/php/$PHP_MINOR/current/bin/php"
+          service="ivps-php${PHP_MINOR/./}"
+          test -x "$bin"
+          test "$("$bin" -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')" = "$PHP_MINOR"
+          systemctl is-active --quiet "$service"
+          "$bin" -m | tee "$RUNNER_TEMP/php-modules.txt"
+          for ext in mbstring PDO pdo_mysql pdo_pgsql pdo_sqlite gd intl zip curl xml; do
+            grep -Fxi "$ext" "$RUNNER_TEMP/php-modules.txt"
+          done
+          "$bin" -v
