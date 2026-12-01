@@ -133,7 +133,13 @@ jq -e --arg channel "$COMPOSER_CHANNEL" --arg version "$COMPOSER_VERSION" \
   echo "Untrusted Composer Release provenance metadata" >&2; exit 1;
 }
 expected="$(jq -r '.upstream.sha256' "$work/manifest.json")"
-official="$(tr -d '[:space:]' < "$work/UPSTREAM-SHA256SUM")"
+[[ "$(wc -l < "$work/UPSTREAM-SHA256SUM")" == 1 ]] || {
+  echo "Unexpected format in upstream Composer checksum list" >&2; exit 1;
+}
+read -r official upstream_file < "$work/UPSTREAM-SHA256SUM"
+[[ "$upstream_file" == composer.phar || "$upstream_file" == '*composer.phar' ]] || {
+  echo "Unexpected upstream Composer filename in checksum list" >&2; exit 1;
+}
 actual="$(sha256sum "$work/composer.phar" | awk '{print $1}')"
 [[ "$official" =~ ^[a-f0-9]{64}$ && "$actual" == "$expected" && "$actual" == "$official" ]] || {
   echo "Composer PHAR upstream checksum verification failed" >&2; exit 1;
