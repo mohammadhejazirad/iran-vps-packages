@@ -59,6 +59,7 @@ jobs:
           [[ "$tag" =~ ^php-src-8\.(3|4|5)\.[0-9]+$ ]] || exit 1
           sha256sum -c SHA256SUMS
 
+          # Draft release protection: never regard an interrupted publication as complete.
           if gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null | grep -qx true; then
             echo "::error::Incomplete draft $tag must be inspected before retry; refusing to treat as published"
             exit 1
