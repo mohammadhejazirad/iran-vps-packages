@@ -41,6 +41,21 @@ class RepositoryTests(unittest.TestCase):
         self.assertIn('15058500A0235D97F5D10063B188E2B695BD4743', php)
         self.assertIn('packages.sury.org/php', php)
 
+    def test_publish_jobs_have_explicit_repo_context(self):
+        for name in ('sync-docker', 'sync-php'):
+            workflow = (ROOT / f'.github/workflows/{name}.yml').read_text()
+            self.assertIn('GH_REPO: ${{ github.repository }}', workflow)
+            self.assertIn('GH_TOKEN: ${{ github.token }}', workflow)
+            self.assertIn('contents: write', workflow)
+            self.assertIn('Draft release', workflow)
+            self.assertIn('sha256sum -c SHA256SUMS', workflow)
+
+    def test_php_opcache_package_follows_php_version(self):
+        php = (ROOT / 'scripts/sync/php.sh').read_text()
+        self.assertIn('if [[ "$PHP_MINOR" == "8.4" ]]; then', php)
+        self.assertIn('packages+=("php8.4-opcache")', php)
+        self.assertNotIn('"php${PHP_MINOR}-opcache"', php)
+
     def test_workflow_has_minimum_permissions(self):
         for name in ('validate', 'sync-docker', 'sync-php'):
             text = (ROOT / f'.github/workflows/{name}.yml').read_text()
