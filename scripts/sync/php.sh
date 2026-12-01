@@ -38,12 +38,17 @@ apt-get update -qq
 packages=(
   php-common
   "php${PHP_MINOR}-cli" "php${PHP_MINOR}-common" "php${PHP_MINOR}-fpm"
-  "php${PHP_MINOR}-opcache" "php${PHP_MINOR}-readline"
+  "php${PHP_MINOR}-readline"
   "php${PHP_MINOR}-curl" "php${PHP_MINOR}-mbstring" "php${PHP_MINOR}-xml"
   "php${PHP_MINOR}-zip" "php${PHP_MINOR}-bcmath" "php${PHP_MINOR}-intl"
   "php${PHP_MINOR}-mysql" "php${PHP_MINOR}-pgsql" "php${PHP_MINOR}-sqlite3"
   "php${PHP_MINOR}-gd"
 )
+# Since PHP 8.5, OPcache is built into PHP itself (no php8.5-opcache
+# package exists). PHP 8.4 still needs its separately packaged extension.
+if [[ "$PHP_MINOR" == "8.4" ]]; then
+  packages+=("php8.4-opcache")
+fi
 # Abort rather than silently publishing an incomplete Laravel PHP profile.
 cd "$OUT_DIR"
 for pkg in "${packages[@]}"; do
