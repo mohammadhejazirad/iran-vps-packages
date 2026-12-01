@@ -14,6 +14,12 @@ Please avoid publishing a working exploit in a public issue. Use GitHub's **Repo
 6. GitHub Actions use minimal `contents: read` for CI and `contents: write` for releases, no external PR secrets, and pinned first-party checkout SHA.
 7. Existing package conflicts are not silently removed. Root install scripts should be inspected and pinned to reviewed Git commit revisions.
 
+## Composer trust chain
+
+Composer's **unmodified PHAR** is downloaded by a write-scoped GitHub Actions publisher from `https://getcomposer.org/download/<version>/composer.phar` only. It is checked against the exact upstream `.sha256` published by `getcomposer.org` and independently verified using `gh attestation verify --repo composer/composer`. Its detached `.asc` is preserved, but is not claimed to be validated by the mirror's server-side installer. The upstream Composer installer script is **not** redistributed, as instructed by Composer.
+
+The VPS installer downloads the PHAR and manifest from a version-pinned public mirror Release, checks SHA-256 and official digest consistency, and refuses to replace an unmanaged existing `/usr/local/bin/composer`. SHA-256 from the same GitHub account is **not an independent trust root**; users requiring a stronger guarantee should verify the upstream attestation independently or pin a trusted digest. `composer install` still connects to Packagist and configured dependency repositories: this mirror is only for the Composer executable.
+
 ## Limitations
 
 - Supported host target: Ubuntu 24.04 amd64 for Docker and official PHP source builds; PHP on-host compilation remains beta pending complete clean-host smoke checks. Other distributions/architectures must not be assumed supported.
