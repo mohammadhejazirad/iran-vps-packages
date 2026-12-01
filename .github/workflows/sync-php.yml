@@ -38,6 +38,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           FORCE_VERIFY: ${{ inputs.force_verify == true && 'true' || 'false' }}
         run: |
           set -Eeuo pipefail
@@ -45,6 +46,12 @@ jobs:
           tag="$(jq -er '.release_tag' manifest.json)"
           [[ "$tag" =~ ^php8(4|5)-noble-amd64-[A-Za-z0-9._-]+$ ]]
           sha256sum -c SHA256SUMS
+          # A draft from an interrupted previous attempt is not a complete release.
+          # Never report it as published; require a maintainer to inspect the draft.
+          if gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null | grep -qx true; then
+            echo "::error::Draft release $tag exists; inspect/remove the incomplete draft before retrying."
+            exit 1
+          fi
           if gh release view "$tag" >/dev/null 2>&1; then
             if [[ "$FORCE_VERIFY" == true ]]; then
               mkdir -p "$RUNNER_TEMP/php-verify"
@@ -53,7 +60,7 @@ jobs:
               cmp "$RUNNER_TEMP/php-verify/SHA256SUMS" SHA256SUMS
               cmp "$RUNNER_TEMP/php-verify/manifest.json" manifest.json
             fi
-            echo "Already published: $tag"
+            echo "Published release already exists: $tag"
             exit 0
           fi
           gh release create "$tag" --draft --target "$GITHUB_SHA" \

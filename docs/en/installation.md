@@ -39,7 +39,7 @@ Do not add users to the root-equivalent `docker` group without understanding the
 curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.4 bash /tmp/ivps-php.sh
 ```
 
-Replace `PHP_MINOR=8.4` with `8.5` to request the other PHP minor release. The profile includes PHP CLI/FPM, common, opcache, readline, MySQL, PostgreSQL, SQLite, XML, mbstring, curl, zip, bcmath, intl and GD. Base system dependencies still come from standard Ubuntu mirrors. Check for older Ondřej PPA or Sury repositories before mixing PHP sources. This script **does not** configure Nginx or Laravel.
+Replace `PHP_MINOR=8.4` with `8.5` to request the other PHP minor release. The profile includes PHP CLI/FPM, common, readline, MySQL, PostgreSQL, SQLite, XML, mbstring, curl, zip, bcmath, intl and GD. OPcache is a separate package for PHP 8.4, but is built into PHP 8.5 and must not be requested as `php8.5-opcache`. Base system dependencies still come from standard Ubuntu mirrors. Check for older Ondřej PPA or Sury repositories before mixing PHP sources. This script **does not** configure Nginx or Laravel.
 
 ## Standard Ubuntu repository packages
 
