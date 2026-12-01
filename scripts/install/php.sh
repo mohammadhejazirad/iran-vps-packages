@@ -17,7 +17,7 @@ PHP_VERSION="${PHP_VERSION:-}"
 [[ "$(dpkg --print-architecture)" == amd64 ]] || {
   echo "Only amd64 is supported" >&2; exit 2;
 }
-for cmd in curl jq gpg sha256sum tar make gcc dpkg apt-get flock systemctl; do
+for cmd in curl jq gpg sha256sum tar dpkg apt-get flock systemctl; do
   command -v "$cmd" >/dev/null || { echo "Missing prerequisite: $cmd" >&2; exit 2; }
 done
 exec 9>"/var/lock/ivps-official-php-install.lock"
@@ -143,19 +143,23 @@ new_install="$prefix"
 mkdir -p "$work/source"
 tar -xJf "$work/$file" --strip-components=1 -C "$work/source"
 cd "$work/source"
-./configure \
-  --prefix="$prefix" \
-  --with-config-file-path="$prefix/etc" \
-  --with-config-file-scan-dir="$prefix/etc/conf.d" \
-  --enable-fpm --with-fpm-user=www-data --with-fpm-group=www-data \
-  --enable-opcache --enable-mbstring --enable-bcmath --enable-intl \
-  --enable-sockets --enable-pcntl --enable-exif \
-  --with-curl --with-openssl --with-zlib --with-zip \
-  --with-pdo-mysql=mysqlnd --with-mysqli=mysqlnd \
-  --with-pgsql --with-pdo-pgsql \
-  --with-sqlite3 --with-pdo-sqlite \
-  --enable-gd --with-jpeg --with-freetype \
+configure_opts=(
+  "--prefix=$prefix"
+  "--with-config-file-path=$prefix/etc"
+  "--with-config-file-scan-dir=$prefix/etc/conf.d"
+  --enable-fpm --with-fpm-user=www-data --with-fpm-group=www-data
+  --enable-mbstring --enable-bcmath --enable-intl
+  --enable-sockets --enable-pcntl --enable-exif
+  --with-curl --with-openssl --with-zlib --with-zip
+  --with-pdo-mysql=mysqlnd --with-mysqli=mysqlnd
+  --with-pgsql --with-pdo-pgsql
+  --with-sqlite3 --with-pdo-sqlite
+  --enable-gd --with-jpeg --with-freetype
   --with-readline --with-password-argon2 --with-sodium
+)
+# PHP 8.5 has built-in OPcache: --enable-opcache is removed.
+[[ "$PHP_MINOR" == 8.5 ]] || configure_opts+=(--enable-opcache)
+./configure "${configure_opts[@]}"
 jobs="$(nproc)"
 (( jobs <= 4 )) || jobs=4
 make -j "$jobs"
@@ -172,7 +176,9 @@ done
 
 install -d -m 0755 "$prefix/etc/conf.d" /etc/iran-vps/php/"$PHP_MINOR"
 cp php.ini-production "$prefix/etc/php.ini"
-printf '\\n; Enable official OPcache extension\\nzend_extension=opcache\\n' >> "$prefix/etc/php.ini"
+if [[ "$PHP_MINOR" != 8.5 ]]; then
+  printf '\\n; Load official OPcache extension\\nzend_extension=opcache\\n' >> "$prefix/etc/php.ini"
+fi
 
 # Never change the OS php alternative. Keep all minor branches side-by-side.
 # Service listens on a private, version-specific Unix socket (no public port).
