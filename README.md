@@ -30,6 +30,14 @@ curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad
 
 برای PHP 8.3 یا 8.5 به‌ترتیب مقدار `PHP_MINOR=8.3` یا `PHP_MINOR=8.5` را تنظیم کنید. هر شاخه در مسیر مستقل `/opt/iran-vps/php/8.x/` همراه سرویس FPM مجزا نصب می‌شود؛ `/usr/bin/php` سیستم تغییر نمی‌کند. اسکریپت سورس رسمی امضاشده PHP را از GitHub Releases دریافت، امضا و SHA-256 را بررسی و روی سرور کامپایل می‌کند. **این روش بسته‌های Sury یا بسته‌های PHP از Mirror شخص ثالث را نصب نمی‌کند.** کامپایل و نصب وابستگی‌های Ubuntu زمان‌بر است؛ ابتدا روی VPS آزمایشی تست کنید.
 
+**Composer (Stable / LTS)** از فایل اجرایی اصلی و امضاشده Composer.org، منتشرشده در GitHub Releases (بدون نیاز سرور به getcomposer.org):
+
+```bash
+curl -fsSLo /tmp/ivps-composer.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/composer.sh && sudo COMPOSER_CHANNEL=stable bash /tmp/ivps-composer.sh
+```
+
+برای LTS مقدار `COMPOSER_CHANNEL=lts` و برای نسخه دقیق `COMPOSER_VERSION=2.11.3` را تنظیم کنید. نیازمند PHP CLI است؛ [آموزش کامل Composer](docs/fa/installation.md#composer--میرور-فایل-اجرایی-اصلی-بدون-وابستگی-به-سایت-composer-روی-vps).
+
 **Nginx** از مخزن امضاشده Ubuntu (بدون Mirror اضافه):
 
 ```bash
@@ -59,7 +67,7 @@ curl -fsSLo /tmp/ivps-doctor.sh https://raw.githubusercontent.com/mohammadhejazi
 | PostgreSQL | `postgresql` | مخزن Ubuntu | اسکریپت آماده، بدون Mirror اختصاصی |
 | Redis | `redis` | مخزن Ubuntu | اسکریپت آماده، بدون Mirror اختصاصی |
 | Git و Certbot | `git`, `certbot` | مخزن Ubuntu | اسکریپت آماده |
-| Composer | `composer` | نصب‌کننده رسمی با بررسی SHA-384 | مستقیم؛ **Mirror نشده** |
+| Composer Stable / LTS | `composer` | `getcomposer.org` PHAR + SHA-256 رسمی + attestation → GitHub Releases | **Beta — نیازمند تست VPS** |
 | Chrome for Testing | `chrome` | [ریپازیتوری مستقل](https://github.com/mohammadhejazirad/install-google-chrome-server) | مستقل |
 | Node.js, MongoDB, GitHub CLI, Caddy | `nodejs`, `mongodb`, `github-cli`, `caddy` | منابع رسمی در `catalog/` | **برنامه‌ریزی؛ نصب Mirror فعال نیست** |
 
@@ -68,6 +76,7 @@ curl -fsSLo /tmp/ivps-doctor.sh https://raw.githubusercontent.com/mohammadhejazi
 ### انتشار و به‌روزرسانی هفتگی
 
 - **GitHub Actions → Sync Docker Packages**: چهارشنبه‌ها، 04:17 UTC؛ با `Run workflow` اجرای دستی دارد.
+- **GitHub Actions → Mirror verified Composer PHAR**: چهارشنبه‌ها، 05:19 UTC؛ Stable و LTS، همراه اجرای دستی و بررسی مجدد SHA-256 و attestation.
 - **GitHub Actions → Mirror official PHP.net source**: چهارشنبه‌ها، 04:41 UTC برای PHP 8.3 و 8.4 و 8.5؛ اجرای دستی نیز دارد.
 - `force_verify=true` فایل‌های Release موجود را مجدداً دانلود و با Manifest بررسی می‌کند؛ فایل‌های منتشرشده بی‌دلیل جایگزین نمی‌شوند.
 - Docker با فایل‌های `.deb` منتشر می‌شود. انتشارهای جدید PHP با برچسب `php-src-*` شامل فایل سورس اصلی `.tar.xz`، امضای GPG، کلید عمومی امضاکننده، `SHA256SUMS` و `manifest.json` هستند. انتشارهای قدیمی PHP مبتنی بر Sury فقط برای سابقه باقی می‌مانند و نصب‌کننده جدید آن‌ها را استفاده نمی‌کند.
@@ -119,6 +128,14 @@ curl -fsSLo /tmp/ivps-docker.sh https://raw.githubusercontent.com/mohammadhejazi
 curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.4 bash /tmp/ivps-php.sh
 ```
 
+**Composer Stable / LTS**, verified official PHAR mirrored to GitHub Releases:
+
+```bash
+curl -fsSLo /tmp/ivps-composer.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/composer.sh && sudo COMPOSER_CHANNEL=stable bash /tmp/ivps-composer.sh
+```
+
+Use `COMPOSER_CHANNEL=lts` for Composer 2.2 LTS. The publisher checks the official upstream SHA-256 and `composer/composer` attestation; the VPS checks the mirrored manifest and checksums. Requires an installed PHP CLI. [Detailed Composer guide](docs/en/installation.md).
+
 **Nginx** from standard Ubuntu repositories (replace `nginx` with `mysql`, `postgresql`, `redis`, `git`, or `certbot` for other distro packages):
 
 ```bash
@@ -139,7 +156,7 @@ Read the scripts before running downloaded code as root. Prefer pinning a review
 
 Docker and official PHP.net 8.3/8.4/8.5 source builds are **beta mirror-backed installers** for **Ubuntu 24.04 amd64 only**. Docker uses official signed APT metadata. PHP uses official php.net source archives, official API SHA-256 digests, and pinned release-manager GPG keys. PHP versions are compiled on the VPS into separate prefixes and FPM services; they do not change system /usr/bin/php. This is not an independent signature for assets. **Do not assume production certification from successful GitHub Actions alone.**
 
-MySQL, PostgreSQL, Redis and Nginx scripts use standard signed Ubuntu APT sources. Composer uses its upstream official installer with a SHA-384 check but is not mirrored yet. Chrome is covered in the [separate project](https://github.com/mohammadhejazirad/install-google-chrome-server). Node.js, MongoDB, Caddy and GitHub CLI are catalogued as *planned* until end-to-end verification and redistribution review are completed.
+MySQL, PostgreSQL, Redis and Nginx scripts use standard signed Ubuntu APT sources. Composer Stable/LTS is mirrored as the **unmodified official Composer.org PHAR** after upstream SHA-256 and GitHub attestation verification. Its upstream installer script is not redistributed. Chrome is covered in the [separate project](https://github.com/mohammadhejazirad/install-google-chrome-server). Node.js, MongoDB, Caddy and GitHub CLI are catalogued as *planned* until end-to-end verification and redistribution review are completed.
 
 Maintainers can start weekly or on-demand publishing from **Actions → Sync Docker Packages** and **Sync PHP/Laravel packages**, or use `force_verify=true` to check a previously published immutable-version Release. Every Release provides `.deb` payloads, `manifest.json` and `SHA256SUMS`.
 
