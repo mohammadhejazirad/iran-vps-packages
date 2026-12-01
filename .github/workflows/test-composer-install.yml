@@ -1,0 +1,63 @@
+name: Verify mirrored Composer install on clean Ubuntu
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/test-composer-install.yml
+      - scripts/install/composer.sh
+  workflow_run:
+    workflows: ["Mirror verified Composer PHAR (Stable and LTS)"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: composer-ubuntu-smoke-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  install-smoke:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [stable, lts]
+    steps:
+      - name: Checkout pinned GitHub Action
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up clean host prerequisites
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends jq curl php-cli ca-certificates
+      - name: Install original verified Composer PHAR from this GitHub mirror
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPOSER_CHANNEL: ${{ matrix.channel }}
+        run: |
+          set -Eeuo pipefail
+          sudo GH_TOKEN="$GH_TOKEN" COMPOSER_CHANNEL="$COMPOSER_CHANNEL" bash scripts/install/composer.sh
+          test -x /usr/local/bin/composer
+          /usr/local/bin/composer --no-ansi --version
+          test -f /opt/iran-vps/composer/current/composer.phar
+      - name: Re-run installer to verify idempotency
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPOSER_CHANNEL: ${{ matrix.channel }}
+        run: |
+          set -Eeuo pipefail
+          sudo GH_TOKEN="$GH_TOKEN" COMPOSER_CHANNEL="$COMPOSER_CHANNEL" bash scripts/install/composer.sh
+          /usr/local/bin/composer --no-ansi --version
+      - name: Verify ordinary non-root user can run Composer
+        run: |
+          set -Eeuo pipefail
+          sudo -u nobody /usr/local/bin/composer --no-ansi --version
+          test "$(stat -Lc '%a' "/opt/iran-vps/composer/current")" = 755

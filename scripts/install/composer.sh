@@ -159,6 +159,9 @@ else
   install -m 0644 "$work/manifest.json" "$stage/manifest.json"
   install -m 0644 "$work/SHA256SUMS" "$stage/SHA256SUMS"
   install -m 0644 "$work/UPSTREAM-SHA256SUM" "$stage/UPSTREAM-SHA256SUM"
+  # mktemp creates mode 0700; installed Composer must be readable by the
+  # unprivileged project/deployment user, not just root.
+  chmod 0755 "$stage"
   mv -- "$stage" "$target"
   stage=""
 fi
