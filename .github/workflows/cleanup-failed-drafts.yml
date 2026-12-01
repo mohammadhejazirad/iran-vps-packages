@@ -1,0 +1,58 @@
+name: One-time cleanup of known failed draft releases
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/cleanup-failed-drafts.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cleanup-failed-drafts-20261201
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Remove only confirmed failed drafts after checking healthy replacements
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$GH_REPO" == "mohammadhejazirad/iran-vps-packages" ]] || exit 1
+          releases="$(gh api --paginate "/repos/$GH_REPO/releases?per_page=100" | jq -s 'add')"
+          # Each pair is a known failed draft tag followed by its published replacement.
+          pairs=(
+            'docker-noble-amd64-5_29.10.1-1_ubuntu.24.04_noble-3b5b9d6bafd5|docker-noble-amd64-5_29.10.1-1_ubuntu.24.04_noble-5cbd42bbdf62|5'
+            'php84-noble-amd64-8.4.28-3_debsuryorg24.04.1_1-3ccbed7664d4|php84-noble-amd64-8.4.28-3_debsuryorg24.04.1_1-2eaa3bd56a2e|16'
+            'php85-noble-amd64-8.5.13-3_debsuryorg24.04.1_1-5d330e7f481f|php85-noble-amd64-8.5.13-3_debsuryorg24.04.1_1-84d47dc6381a|15'
+          )
+          for pair in "${pairs[@]}"; do
+            IFS='|' read -r old_tag new_tag min_debs <<<"$pair"
+            jq -e --arg tag "$new_tag" --argjson expected "$min_debs" '
+              [.[] | select(.tag_name == $tag and .draft == false and .prerelease == false
+                and ([.assets[] | select(.name | endswith(".deb"))] | length) == $expected
+                and ([.assets[] | select(.name == "SHA256SUMS")] | length) == 1
+                and ([.assets[] | select(.name == "manifest.json")] | length) == 1)
+              ] | length == 1
+            ' <<<"$releases" >/dev/null || {
+              echo "::error::Verified replacement missing for $new_tag; not deleting drafts."
+              exit 1
+            }
+            draft_ids="$(jq -r --arg tag "$old_tag"               '.[] | select(.tag_name == $tag and .draft == true) | .id' <<<"$releases")"
+            if [[ -z "$draft_ids" ]]; then
+              echo "Already removed or not found: $old_tag"
+              continue
+            fi
+            [[ "$draft_ids" =~ ^[0-9]+$ ]] || {
+              echo "::error::Unexpected duplicate or invalid draft ID for $old_tag"; exit 1;
+            }
+            gh api --method DELETE "/repos/$GH_REPO/releases/$draft_ids"
+            echo "Deleted superseded incomplete draft: $old_tag"
+          done
