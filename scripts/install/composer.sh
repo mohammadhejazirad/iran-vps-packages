@@ -94,7 +94,7 @@ release="$(jq -cer --arg tag "$tag" '
   echo "Requested Composer mirror Release is unavailable: $tag" >&2; exit 1;
 }
 jq -e '[.assets[] | .name] |
-  (sort == ["SHA256SUMS","UPSTREAM-SHA256","composer.phar","composer.phar.asc","manifest.json"])' \
+  (sort == ["SHA256SUMS","UPSTREAM-SHA256SUM","composer.phar","composer.phar.asc","manifest.json"])' \
   <<<"$release" >/dev/null || {
   echo "Incomplete or unexpected Composer release asset set" >&2; exit 1;
 }
@@ -112,7 +112,7 @@ asset_download() {
     "$url" -o "$work/$asset"
   [[ -s "$work/$asset" ]] || { echo "Empty Composer Release asset: $asset" >&2; exit 1; }
 }
-for asset in composer.phar composer.phar.asc UPSTREAM-SHA256 SHA256SUMS manifest.json; do
+for asset in composer.phar composer.phar.asc UPSTREAM-SHA256SUM SHA256SUMS manifest.json; do
   asset_download "$asset"
 done
 
@@ -125,7 +125,7 @@ jq -e --arg channel "$COMPOSER_CHANNEL" --arg version "$COMPOSER_VERSION" \
     .schema == 1 and .product == "composer"
     and .channel == $channel and .version == $version and .release_tag == $tag
     and .upstream.url == ("https://getcomposer.org/download/" + $version + "/composer.phar")
-    and .upstream.sha256_url == (.upstream.url + ".sha256")
+    and .upstream.sha256_url == (.upstream.url + ".sha256sum")
     and .upstream.signature_url == (.upstream.url + ".asc")
     and (.upstream.sha256 | test("^[a-f0-9]{64}$"))
     and .attestation.verified == true and .attestation.repository == "composer/composer"
@@ -133,7 +133,7 @@ jq -e --arg channel "$COMPOSER_CHANNEL" --arg version "$COMPOSER_VERSION" \
   echo "Untrusted Composer Release provenance metadata" >&2; exit 1;
 }
 expected="$(jq -r '.upstream.sha256' "$work/manifest.json")"
-official="$(tr -d '[:space:]' < "$work/UPSTREAM-SHA256")"
+official="$(tr -d '[:space:]' < "$work/UPSTREAM-SHA256SUM")"
 actual="$(sha256sum "$work/composer.phar" | awk '{print $1}')"
 [[ "$official" =~ ^[a-f0-9]{64}$ && "$actual" == "$expected" && "$actual" == "$official" ]] || {
   echo "Composer PHAR upstream checksum verification failed" >&2; exit 1;
@@ -158,7 +158,7 @@ else
   install -m 0644 "$work/composer.phar" "$stage/composer.phar"
   install -m 0644 "$work/manifest.json" "$stage/manifest.json"
   install -m 0644 "$work/SHA256SUMS" "$stage/SHA256SUMS"
-  install -m 0644 "$work/UPSTREAM-SHA256" "$stage/UPSTREAM-SHA256"
+  install -m 0644 "$work/UPSTREAM-SHA256SUM" "$stage/UPSTREAM-SHA256SUM"
   mv -- "$stage" "$target"
   stage=""
 fi

@@ -27,6 +27,7 @@ official_download() {
   [[ "$url" == https://getcomposer.org/* ]] || {
     echo "Unexpected Composer upstream: $url" >&2; exit 1;
   }
+  echo "Fetching official Composer upstream: $url" >&2
   effective="$(curl --proto '=https' --proto-redir '=https' --tlsv1.2 \
     --compressed --fail --silent --show-error --location --max-redirs 3 \
     --retry 4 --connect-timeout 20 --max-time 360 \
@@ -61,12 +62,20 @@ fi
 }
 url="https://getcomposer.org/download/$version/composer.phar"
 official_download "$url" "$work/composer.phar"
-official_download "$url.sha256" "$work/UPSTREAM-SHA256"
+official_download "$url.sha256sum" "$work/UPSTREAM-SHA256SUM"
 official_download "$url.asc" "$work/composer.phar.asc"
 
 # The upstream SHA-256 comes directly from Composer's official site,
 # independently of any checksum later published by this mirror.
-expected="$(tr -d '[:space:]' < "$work/UPSTREAM-SHA256")"
+# Version-pinned releases expose composer.phar.sha256sum (HASH  filename).
+# Never treat a download page, error response or additional checksum lines as trusted.
+[[ "$(wc -l < "$work/UPSTREAM-SHA256SUM")" == 1 ]] || {
+  echo "Unexpected format in upstream Composer SHA-256 sum file" >&2; exit 1;
+}
+read -r expected sum_file < "$work/UPSTREAM-SHA256SUM"
+[[ "$sum_file" == "composer.phar" || "$sum_file" == "*composer.phar" ]] || {
+  echo "Unexpected Composer upstream SHA256SUM filename: $sum_file" >&2; exit 1;
+}
 [[ "$expected" =~ ^[a-f0-9]{64}$ ]] || {
   echo "Invalid official Composer SHA-256" >&2; exit 1;
 }
@@ -91,10 +100,10 @@ grep -Fq "Composer version $version " "$work/version.txt" || {
   echo "Composer PHAR version mismatch." >&2; exit 1;
 }
 
-cp "$work/composer.phar" "$work/composer.phar.asc" "$work/UPSTREAM-SHA256" "$OUT_DIR/"
+cp "$work/composer.phar" "$work/composer.phar.asc" "$work/UPSTREAM-SHA256SUM" "$OUT_DIR/"
 (
   cd "$OUT_DIR"
-  sha256sum composer.phar composer.phar.asc UPSTREAM-SHA256 > SHA256SUMS
+  sha256sum composer.phar composer.phar.asc UPSTREAM-SHA256SUM > SHA256SUMS
   sha256sum -c SHA256SUMS
 )
 tag="composer-$COMPOSER_CHANNEL-$version"
@@ -103,7 +112,7 @@ jq -n --arg channel "$COMPOSER_CHANNEL" --arg version "$version" \
   '{
     schema: 1, product: "composer", channel: $channel, version: $version,
     release_tag: $tag,
-    upstream: { url: $upstream, sha256_url: ($upstream + ".sha256"),
+    upstream: { url: $upstream, sha256_url: ($upstream + ".sha256sum"),
       signature_url: ($upstream + ".asc"), sha256: $sha256 },
     attestation: { repository: "composer/composer", verified: true },
     installer_warning: "Composer does not recommend redistributing its upstream installer; this release contains the original PHAR only."
