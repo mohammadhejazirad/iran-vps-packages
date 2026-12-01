@@ -28,7 +28,7 @@ curl -fsSLo /tmp/ivps-docker.sh https://raw.githubusercontent.com/mohammadhejazi
 curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.4 bash /tmp/ivps-php.sh
 ```
 
-برای PHP 8.5، مقدار `PHP_MINOR=8.5` را جایگزین کنید. توجه: اگر قبلاً PHP را از PPA قدیمی نصب کرده‌اید، ابتدا تعارض نسخه‌ها و APT sources را بررسی کنید.
+برای PHP 8.5، مقدار `PHP_MINOR=8.5` را جایگزین کنید. در PHP 8.5، قابلیت OPcache در هسته PHP قرار دارد و بسته جداگانه `php8.5-opcache` نصب نمی‌شود. توجه: اگر قبلاً PHP را از PPA قدیمی نصب کرده‌اید، ابتدا تعارض نسخه‌ها و APT sources را بررسی کنید.
 
 **Nginx** از مخزن امضاشده Ubuntu (بدون Mirror اضافه):
 
