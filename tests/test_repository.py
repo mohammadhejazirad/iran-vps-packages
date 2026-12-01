@@ -38,8 +38,10 @@ class RepositoryTests(unittest.TestCase):
         for p in ('docker-ce', 'docker-ce-cli', 'containerd.io', 'docker-buildx-plugin', 'docker-compose-plugin'):
             self.assertIn(p, docker)
         php = (ROOT / 'scripts/sync/php.sh').read_text()
-        self.assertIn('15058500A0235D97F5D10063B188E2B695BD4743', php)
-        self.assertIn('packages.sury.org/php', php)
+        self.assertIn('https://www.php.net/distributions/', php)
+        self.assertIn('php-keyring.gpg', php)
+        self.assertIn('gpg --batch --homedir', php)
+        self.assertNotIn('packages.sury.org', php)
 
     def test_publish_jobs_have_explicit_repo_context(self):
         for name in ('sync-docker', 'sync-php'):
@@ -51,18 +53,44 @@ class RepositoryTests(unittest.TestCase):
             self.assertIn('sha256sum -c SHA256SUMS', workflow)
 
     def test_sync_normalizes_release_asset_names(self):
-        for name in ('docker', 'php'):
+        for name in ('docker',):
             source = (ROOT / f'scripts/sync/{name}.sh').read_text()
             self.assertIn('package_version="$(dpkg-deb -f "$original" Version)"', source)
             self.assertIn("sed 's/[^A-Za-z0-9.+-]/-/g'", source)
             self.assertIn('safe_name="${package_name}_${safe_version}_${package_arch}.deb"', source)
             self.assertLess(source.index('safe_name='), source.index('sha256sum -- *.deb > SHA256SUMS'))
 
-    def test_php_opcache_package_follows_php_version(self):
-        php = (ROOT / 'scripts/sync/php.sh').read_text()
-        self.assertIn('if [[ "$PHP_MINOR" == "8.4" ]]; then', php)
-        self.assertIn('packages+=("php8.4-opcache")', php)
-        self.assertNotIn('"php${PHP_MINOR}-opcache"', php)
+    def test_php_branches_and_php85_built_in_opcache(self):
+        source = (ROOT / 'scripts/sync/php.sh').read_text()
+        installer = (ROOT / 'scripts/install/php.sh').read_text()
+        workflow = (ROOT / '.github/workflows/sync-php.yml').read_text()
+        for minor in ('8.3', '8.4', '8.5'):
+            self.assertIn(minor, workflow)
+        self.assertIn("['8.3', '8.4', '8.5']", workflow)
+        self.assertIn('PHP.net', workflow)
+        self.assertIn('PHP_MINOR', source)
+        self.assertIn('php-src-$version', source)
+        self.assertIn('php-keyring.gpg', source)
+        self.assertIn('PHP_MINOR" == 8.5', installer)
+        self.assertIn('configure_opts+=(--enable-opcache)', installer)
+        self.assertIn('systemctl is-active --quiet "$unit"', installer)
+        self.assertNotIn('packages.sury.org', installer)
+        self.assertNotIn('packages.sury.org', source)
+
+    def test_php_official_source_has_pinned_signers(self):
+        source = (ROOT / 'scripts/sync/php.sh').read_text()
+        installer = (ROOT / 'scripts/install/php.sh').read_text()
+        for fp in (
+            '1198C0117593497A5EC5C199286AF1F9897469DC',
+            'AFD8691FDAEDF03BDF6E460563F15A9B715376CA',
+            'D95C03BC702BE9515344AE3374E44BC9067701A5',
+        ):
+            self.assertIn(fp, source)
+            self.assertIn(fp, installer)
+        self.assertIn('gpg --batch', source)
+        self.assertIn('gpg --batch', installer)
+        self.assertIn('sha256sum -c SHA256SUMS', installer)
+        self.assertIn('source_sha256', source)
 
     def test_workflow_has_minimum_permissions(self):
         for name in ('validate', 'sync-docker', 'sync-php'):

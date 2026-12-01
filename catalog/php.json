@@ -1,6 +1,15 @@
 {
   "id": "php",
   "status": "mirror-beta",
-  "source": "https://packages.sury.org/php/",
-  "description": "Signed Sury APT PHP 8.4/8.5 Laravel profile, Ubuntu 24.04 amd64"
+  "source": "https://www.php.net/downloads.php",
+  "release_api": "https://www.php.net/releases/index.php?json&version=8.3",
+  "signing_keys": "https://www.php.net/gpg-keys.php",
+  "supported_minors": [
+    "8.3",
+    "8.4",
+    "8.5"
+  ],
+  "platform": "Ubuntu 24.04 amd64",
+  "distribution": "Unmodified official PHP.net source tar.xz and detached GPG signatures; compiled on target VPS",
+  "notes": "Previously mirrored Sury .deb releases are legacy and are not used by the official-source installer"
 }

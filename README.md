@@ -22,13 +22,13 @@ sudo apt-get update && sudo apt-get install -y ca-certificates curl jq coreutils
 curl -fsSLo /tmp/ivps-docker.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/docker.sh && sudo bash /tmp/ivps-docker.sh
 ```
 
-**PHP 8.4 + PHP-FPM + افزونه‌های Laravel** از Sury Mirror منتشرشده:
+**PHP 8.3 / 8.4 / 8.5 + PHP-FPM + افزونه‌های Laravel** از **سورس رسمی PHP.net** (کامپایل مستقل در سرور):
 
 ```bash
 curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.4 bash /tmp/ivps-php.sh
 ```
 
-برای PHP 8.5، مقدار `PHP_MINOR=8.5` را جایگزین کنید. در PHP 8.5، قابلیت OPcache در هسته PHP قرار دارد و بسته جداگانه `php8.5-opcache` نصب نمی‌شود. توجه: اگر قبلاً PHP را از PPA قدیمی نصب کرده‌اید، ابتدا تعارض نسخه‌ها و APT sources را بررسی کنید.
+برای PHP 8.3 یا 8.5 به‌ترتیب مقدار `PHP_MINOR=8.3` یا `PHP_MINOR=8.5` را تنظیم کنید. هر شاخه در مسیر مستقل `/opt/iran-vps/php/8.x/` همراه سرویس FPM مجزا نصب می‌شود؛ `/usr/bin/php` سیستم تغییر نمی‌کند. اسکریپت سورس رسمی امضاشده PHP را از GitHub Releases دریافت، امضا و SHA-256 را بررسی و روی سرور کامپایل می‌کند. **این روش بسته‌های Sury یا بسته‌های PHP از Mirror شخص ثالث را نصب نمی‌کند.** کامپایل و نصب وابستگی‌های Ubuntu زمان‌بر است؛ ابتدا روی VPS آزمایشی تست کنید.
 
 **Nginx** از مخزن امضاشده Ubuntu (بدون Mirror اضافه):
 
@@ -53,7 +53,7 @@ curl -fsSLo /tmp/ivps-doctor.sh https://raw.githubusercontent.com/mohammadhejazi
 | نرم‌افزار | دسته | روش دریافت | وضعیت |
 | --- | --- | --- | --- |
 | Docker Engine, CLI, containerd, Buildx, Compose | `docker` | بسته‌های رسمی امضاشده → GitHub Releases | **Beta — نیازمند تست VPS** |
-| PHP 8.4 / 8.5 و افزونه‌های Laravel | `php` | Sury signed APT → GitHub Releases | **Beta — نیازمند تست VPS** |
+| PHP 8.3 / 8.4 / 8.5 و افزونه‌های Laravel | `php` | سورس رسمی `php.net` + امضای مدیر انتشار → GitHub Releases → کامپایل روی VPS | **Beta — نیازمند تست VPS** |
 | Nginx | `nginx` | مخزن Ubuntu | اسکریپت آماده، بدون Mirror اختصاصی |
 | MySQL | `mysql` | مخزن Ubuntu | اسکریپت آماده، بدون Mirror اختصاصی |
 | PostgreSQL | `postgresql` | مخزن Ubuntu | اسکریپت آماده، بدون Mirror اختصاصی |
@@ -68,9 +68,9 @@ curl -fsSLo /tmp/ivps-doctor.sh https://raw.githubusercontent.com/mohammadhejazi
 ### انتشار و به‌روزرسانی هفتگی
 
 - **GitHub Actions → Sync Docker Packages**: چهارشنبه‌ها، 04:17 UTC؛ با `Run workflow` اجرای دستی دارد.
-- **GitHub Actions → Sync PHP/Laravel packages**: چهارشنبه‌ها، 04:41 UTC برای PHP 8.4 و 8.5؛ اجرای دستی نیز دارد.
+- **GitHub Actions → Mirror official PHP.net source**: چهارشنبه‌ها، 04:41 UTC برای PHP 8.3 و 8.4 و 8.5؛ اجرای دستی نیز دارد.
 - `force_verify=true` فایل‌های Release موجود را مجدداً دانلود و با Manifest بررسی می‌کند؛ فایل‌های منتشرشده بی‌دلیل جایگزین نمی‌شوند.
-- هر انتشار شامل فایل‌های `.deb`، فهرست `SHA256SUMS` و `manifest.json` است.
+- Docker با فایل‌های `.deb` منتشر می‌شود. انتشارهای جدید PHP با برچسب `php-src-*` شامل فایل سورس اصلی `.tar.xz`، امضای GPG، کلید عمومی امضاکننده، `SHA256SUMS` و `manifest.json` هستند. انتشارهای قدیمی PHP مبتنی بر Sury فقط برای سابقه باقی می‌مانند و نصب‌کننده جدید آن‌ها را استفاده نمی‌کند.
 - اگر مخزن Ubuntu معمولی سرور در دسترس نباشد، Dependencyهای سیستم‌عامل نیز ممکن است نصب نشوند.
 
 ### ساختار پروژه
@@ -79,7 +79,7 @@ curl -fsSLo /tmp/ivps-doctor.sh https://raw.githubusercontent.com/mohammadhejazi
 iran-vps-packages/
 ├── .github/workflows/       # Weekly, manual sync and CI
 ├── catalog/                 # Products, status, verified upstream URLs
-├── scripts/sync/            # Download from signed upstream APT
+├── scripts/sync/            # Download from verified vendor upstream
 ├── scripts/install/         # Copy/paste VPS installers
 ├── scripts/doctor.sh        # Read-only diagnostic
 ├── docs/fa/                 # مستندات فارسی
@@ -91,7 +91,7 @@ iran-vps-packages/
 
 ### امنیت و محدودیت‌ها
 
-هیچ کلید خصوصی، توکن، فایل `.env` یا باینری حجیمی داخل Git نگهداری نمی‌شود. Workflowها حداقل دسترسی لازم (`contents: write` فقط برای Release publisher) دارند. منبع Docker با fingerprint مشخص و منبع Sury با fingerprint مشخص محدود شده‌اند، و تأیید امضای APT فعال است. SHA-256 در Release **به‌تنهایی** اثبات اصالت ناشر نیست. تغییر `trusted=yes` یا غیرفعال‌کردن TLS/GPG ممنوع است.
+هیچ کلید خصوصی، توکن، فایل `.env` یا باینری حجیمی داخل Git نگهداری نمی‌شود. Workflowها حداقل دسترسی لازم (`contents: write` فقط برای Release publisher) دارند. منبع Docker با fingerprint مشخص و امضای APT کنترل می‌شود. فایل‌های PHP فقط از PHP.net دریافت می‌شوند و SHA-256 رسمی و امضای GPG مدیر انتشار با fingerprint مشخص بررسی می‌شوند. SHA-256 در Release **به‌تنهایی** اثبات اصالت ناشر نیست. تغییر `trusted=yes` یا غیرفعال‌کردن TLS/GPG ممنوع است.
 
 فایل‌های Releases به Redirect و CDNهای GitHub وابسته‌اند. اگر روی VPS ایران بسته‌ها دریافت نشدند، باید از سیستم قابل‌دسترسی دیگری دانلود و با هش تطبیق داده شوند. این پروژه راه عبور از محدودیت شبکه را تضمین نمی‌کند. نرم‌افزارها مجوز مستقل خود را دارند و هرگونه بازتوزیع باید با مجوزهای آن‌ها سازگار باشد.
 
@@ -113,7 +113,7 @@ sudo apt-get update && sudo apt-get install -y ca-certificates curl jq coreutils
 curl -fsSLo /tmp/ivps-docker.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/docker.sh && sudo bash /tmp/ivps-docker.sh
 ```
 
-**PHP 8.4 and Laravel extensions**, from an upstream-signed Sury snapshot released on GitHub:
+**Official PHP.net 8.3 / 8.4 / 8.5 source builds with Laravel extensions**, isolated per PHP minor version:
 
 ```bash
 curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.4 bash /tmp/ivps-php.sh
@@ -137,7 +137,7 @@ Read the scripts before running downloaded code as root. Prefer pinning a review
 
 ### Scope, release policy and current status
 
-Docker and PHP 8.4/8.5 are **beta mirror-backed installers** for **Ubuntu 24.04 amd64 only**. Both use upstream signed APT indexes during publishing and verify downloaded Release files before installation. This is not an independent signature for assets. **Do not assume production certification from successful GitHub Actions alone.**
+Docker and official PHP.net 8.3/8.4/8.5 source builds are **beta mirror-backed installers** for **Ubuntu 24.04 amd64 only**. Docker uses official signed APT metadata. PHP uses official php.net source archives, official API SHA-256 digests, and pinned release-manager GPG keys. PHP versions are compiled on the VPS into separate prefixes and FPM services; they do not change system /usr/bin/php. This is not an independent signature for assets. **Do not assume production certification from successful GitHub Actions alone.**
 
 MySQL, PostgreSQL, Redis and Nginx scripts use standard signed Ubuntu APT sources. Composer uses its upstream official installer with a SHA-384 check but is not mirrored yet. Chrome is covered in the [separate project](https://github.com/mohammadhejazirad/install-google-chrome-server). Node.js, MongoDB, Caddy and GitHub CLI are catalogued as *planned* until end-to-end verification and redistribution review are completed.
 

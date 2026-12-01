@@ -31,15 +31,27 @@ sudo docker buildx version
 
 Do not add users to the root-equivalent `docker` group without understanding the privileges.
 
-## PHP 8.4 or 8.5, Laravel profile
+## Official PHP.net 8.3, 8.4, 8.5 — side-by-side source builds
 
-[Inspect PHP installer](../../scripts/install/php.sh).
+The publisher fetches unmodified PHP source archives and official release-manager signatures **only from [PHP.net](https://www.php.net/downloads.php)**, checks the official SHA-256 API, pins signing-key fingerprints from [PHP GPG keys](https://www.php.net/gpg-keys.php) and publishes source-only GitHub Releases (tags `php-src-8.x.y`). Legacy third-party Sury DEB Releases are not used by this installer.
+
+**Supported target:** Ubuntu 24.04 amd64 and systemd. PHP is compiled **on the VPS**. The compiler and library development packages come from configured Ubuntu OS repositories. Allow several GB of disk space and adequate RAM/swap.
 
 ```bash
-curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.4 bash /tmp/ivps-php.sh
+curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.3 bash /tmp/ivps-php.sh
+sudo PHP_MINOR=8.4 bash /tmp/ivps-php.sh
+sudo PHP_MINOR=8.5 bash /tmp/ivps-php.sh
 ```
 
-Replace `PHP_MINOR=8.4` with `8.5` to request the other PHP minor release. The profile includes PHP CLI/FPM, common, readline, MySQL, PostgreSQL, SQLite, XML, mbstring, curl, zip, bcmath, intl and GD. OPcache is a separate package for PHP 8.4, but is built into PHP 8.5 and must not be requested as `php8.5-opcache`. Base system dependencies still come from standard Ubuntu mirrors. Check for older Ondřej PPA or Sury repositories before mixing PHP sources. This script **does not** configure Nginx or Laravel.
+The script verifies the release archive SHA-256 and its PHP release-manager GPG signature **again on the server**, builds CLI, FPM, and extensions for Laravel, and stores each version separately at `/opt/iran-vps/php/8.x/current/bin/php`. The services `ivps-php83`, `ivps-php84` and `ivps-php85` listen on separate local Unix sockets `/run/ivps-php83/fpm.sock`, etc. Select the appropriate socket per Nginx application. The system `/usr/bin/php` remains untouched. PHP 8.5 includes built-in OPcache.
+
+```bash
+/opt/iran-vps/php/8.3/current/bin/php -v
+/opt/iran-vps/php/8.4/current/bin/php -m
+sudo systemctl status ivps-php85 --no-pager
+```
+
+Test source builds on disposable VPS instances before production. Successful publication of verified PHP source does not alone certify that compiling on all hosts will succeed.
 
 ## Standard Ubuntu repository packages
 
