@@ -1,20 +1,206 @@
 #!/usr/bin/env bash
-# Installer via Composer upstream; intentionally refuses unchecked downloads.
+# Install a release-pinned, checksum-verified Composer PHAR from this mirror.
+# The upstream PHAR is verified against getcomposer.org SHA-256 and the official
+# composer/composer GitHub attestation *by the publishing workflow*.
 set -Eeuo pipefail
-[[ "${EUID}" -eq 0 ]] || { echo 'Please run with sudo/root.' >&2; exit 2; }
-[[ -r /etc/os-release ]] || exit 2
+umask 022
+
+REPO='mohammadhejazirad/iran-vps-packages'
+COMPOSER_CHANNEL="${COMPOSER_CHANNEL:-stable}"
+COMPOSER_VERSION="${COMPOSER_VERSION:-}"
+[[ "$COMPOSER_CHANNEL" == stable || "$COMPOSER_CHANNEL" == lts ]] || {
+  echo "COMPOSER_CHANNEL must be stable or lts" >&2; exit 2;
+}
+[[ -z "$COMPOSER_VERSION" || "$COMPOSER_VERSION" =~ ^2\.[0-9]+\.[0-9]+$ ]] || {
+  echo "COMPOSER_VERSION must be a stable 2.x.y version" >&2; exit 2;
+}
+if [[ "$COMPOSER_CHANNEL" == lts && -n "$COMPOSER_VERSION" ]]; then
+  [[ "$COMPOSER_VERSION" =~ ^2\.2\.[0-9]+$ ]] || {
+    echo "Only Composer 2.2.x belongs to the LTS channel" >&2; exit 2;
+  }
+fi
+[[ "$EUID" -eq 0 ]] || { echo "Run using sudo/root" >&2; exit 2; }
+[[ -r /etc/os-release ]] || { echo "Unsupported operating system" >&2; exit 2; }
 . /etc/os-release
-[[ "${ID:-}" == ubuntu ]] || { echo 'Ubuntu only.' >&2; exit 2; }
-for cmd in php curl sha384sum; do command -v "$cmd" >/dev/null || { echo "Missing $cmd" >&2; exit 2; }; done
+[[ "$ID" == ubuntu && "$VERSION_CODENAME" == noble ]] || {
+  echo "Only Ubuntu Server 24.04 (noble) is supported" >&2; exit 2;
+}
+for cmd in curl jq sha256sum flock awk grep mktemp; do
+  command -v "$cmd" >/dev/null || { echo "Required tool missing: $cmd" >&2; exit 2; }
+done
+php_bin="${COMPOSER_PHP_BIN:-}"
+if [[ -z "$php_bin" ]]; then
+  for candidate in /opt/iran-vps/php/8.5/current/bin/php \
+                   /opt/iran-vps/php/8.4/current/bin/php \
+                   /opt/iran-vps/php/8.3/current/bin/php; do
+    if [[ -x "$candidate" ]]; then php_bin="$candidate"; break; fi
+  done
+  if [[ -z "$php_bin" ]]; then php_bin="$(command -v php || true)"; fi
+fi
+[[ "$php_bin" == /* && -x "$php_bin" ]] || {
+  echo "No usable PHP CLI. Install PHP first or set COMPOSER_PHP_BIN to an absolute executable PHP path." >&2; exit 2;
+}
+php_id="$("$php_bin" -r 'echo PHP_VERSION_ID;' 2>/dev/null)"
+[[ "$php_id" =~ ^[0-9]+$ ]] || { echo "PHP CLI is not usable" >&2; exit 1; }
+if [[ "$COMPOSER_CHANNEL" == stable ]]; then
+  (( php_id >= 70205 )) || { echo "Composer stable requires PHP 7.2.5+" >&2; exit 1; }
+else
+  (( php_id >= 50300 )) || { echo "Composer 2.2 LTS requires PHP 5.3+" >&2; exit 1; }
+fi
+
+exec 9>/var/lock/ivps-composer-install.lock
+flock -n 9 || { echo "Another Composer installation is in progress" >&2; exit 1; }
+
 work="$(mktemp -d)"
-trap 'rm -rf -- "$work"' EXIT
-curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --connect-timeout 15 --max-time 120 \
-  https://composer.github.io/installer.sig -o "$work/expected"
-curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --connect-timeout 15 --max-time 120 \
-  https://getcomposer.org/installer -o "$work/composer-setup.php"
-expected="$(cat "$work/expected")"
-[[ "$expected" =~ ^[a-fA-F0-9]{96}$ ]] || { echo 'Invalid upstream signature hash' >&2; exit 1; }
-actual="$(sha384sum "$work/composer-setup.php" | awk '{print $1}')"
-[[ "$actual" == "$expected" ]] || { echo 'Composer installer hash mismatch' >&2; exit 1; }
-php "$work/composer-setup.php" --install-dir=/usr/local/bin --filename=composer
-composer --version
+stage=""
+cleanup() {
+  result=$?
+  [[ -z "$stage" ]] || rm -rf -- "$stage"
+  rm -rf -- "$work"
+  return "$result"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# An API token is OPTIONAL on a server. It is used only for the GitHub API,
+# never in a download URL and never forwarded to release asset CDN redirects.
+api_headers=(-H 'Accept: application/vnd.github+json')
+if [[ -n "${GH_TOKEN:-}" ]]; then
+  api_headers+=(-H "Authorization: Bearer $GH_TOKEN")
+fi
+curl --proto '=https' --tlsv1.2 -fsS \
+  --retry 4 --connect-timeout 20 --max-time 120 \
+  "${api_headers[@]}" \
+  "https://api.github.com/repos/$REPO/releases?per_page=100" \
+  -o "$work/releases.json"
+jq -e 'type == "array"' "$work/releases.json" >/dev/null
+
+if [[ -z "$COMPOSER_VERSION" ]]; then
+  COMPOSER_VERSION="$(jq -er --arg channel "$COMPOSER_CHANNEL" '
+    [ .[] | select(.draft == false and .prerelease == false)
+      | .tag_name | select(test("^composer-" + $channel + "-2[.][0-9]+[.][0-9]+$"))
+      | sub("^composer-" + $channel + "-"; "")
+      | split(".") | map(tonumber) ]
+    | sort | last | if . == null then empty else join(".") end
+  ' "$work/releases.json")" || {
+    echo "No published Composer $COMPOSER_CHANNEL PHAR release found" >&2; exit 1;
+  }
+fi
+tag="composer-$COMPOSER_CHANNEL-$COMPOSER_VERSION"
+release="$(jq -cer --arg tag "$tag" '
+  [.[] | select(.tag_name == $tag and .draft == false and .prerelease == false)]
+  | if length == 1 then .[0] else empty end' "$work/releases.json")" || {
+  echo "Requested Composer mirror Release is unavailable: $tag" >&2; exit 1;
+}
+jq -e '[.assets[] | .name] |
+  (sort == ["SHA256SUMS","UPSTREAM-SHA256","composer.phar","composer.phar.asc","manifest.json"])' \
+  <<<"$release" >/dev/null || {
+  echo "Incomplete or unexpected Composer release asset set" >&2; exit 1;
+}
+asset_download() {
+  local asset="$1" url
+  url="$(jq -er --arg name "$asset" \
+    '[.assets[] | select(.name == $name) | .browser_download_url] |
+     if length == 1 then .[0] else empty end' <<<"$release")"
+  [[ "$url" == "https://github.com/$REPO/releases/download/$tag/$asset" ]] || {
+    echo "Unexpected Composer mirror asset URL: $url" >&2; exit 1;
+  }
+  curl --proto '=https' --proto-redir '=https' --tlsv1.2 \
+    --fail --silent --show-error --location --max-redirs 6 \
+    --retry 4 --connect-timeout 20 --max-time 600 \
+    "$url" -o "$work/$asset"
+  [[ -s "$work/$asset" ]] || { echo "Empty Composer Release asset: $asset" >&2; exit 1; }
+}
+for asset in composer.phar composer.phar.asc UPSTREAM-SHA256 SHA256SUMS manifest.json; do
+  asset_download "$asset"
+done
+
+[[ "$(wc -l < "$work/SHA256SUMS")" == 3 ]] || {
+  echo "Unexpected Composer checksum list" >&2; exit 1;
+}
+(cd "$work"; sha256sum -c SHA256SUMS)
+jq -e --arg channel "$COMPOSER_CHANNEL" --arg version "$COMPOSER_VERSION" \
+  --arg tag "$tag" '
+    .schema == 1 and .product == "composer"
+    and .channel == $channel and .version == $version and .release_tag == $tag
+    and .upstream.url == ("https://getcomposer.org/download/" + $version + "/composer.phar")
+    and .upstream.sha256_url == (.upstream.url + ".sha256")
+    and .upstream.signature_url == (.upstream.url + ".asc")
+    and (.upstream.sha256 | test("^[a-f0-9]{64}$"))
+    and .attestation.verified == true and .attestation.repository == "composer/composer"
+  ' "$work/manifest.json" >/dev/null || {
+  echo "Untrusted Composer Release provenance metadata" >&2; exit 1;
+}
+expected="$(jq -r '.upstream.sha256' "$work/manifest.json")"
+official="$(tr -d '[:space:]' < "$work/UPSTREAM-SHA256")"
+actual="$(sha256sum "$work/composer.phar" | awk '{print $1}')"
+[[ "$official" =~ ^[a-f0-9]{64}$ && "$actual" == "$expected" && "$actual" == "$official" ]] || {
+  echo "Composer PHAR upstream checksum verification failed" >&2; exit 1;
+}
+"$php_bin" "$work/composer.phar" --no-ansi --version > "$work/composer-version.txt"
+grep -Fq "Composer version $COMPOSER_VERSION " "$work/composer-version.txt" || {
+  echo "Verified Composer PHAR cannot run on selected PHP" >&2; exit 1;
+}
+
+base="/opt/iran-vps/composer"
+target="$base/releases/$COMPOSER_CHANNEL-$COMPOSER_VERSION"
+mkdir -p "$base/releases"
+if [[ -e "$target" || -L "$target" ]]; then
+  [[ -f "$target/composer.phar" && ! -L "$target" && ! -L "$target/composer.phar" ]] || {
+    echo "Existing Composer target is invalid" >&2; exit 1;
+  }
+  [[ "$(sha256sum "$target/composer.phar" | awk '{print $1}')" == "$expected" ]] || {
+    echo "Installed Composer target differs from verified release; refusing overwrite" >&2; exit 1;
+  }
+else
+  stage="$(mktemp -d "$base/releases/.staging.XXXXXXXX")"
+  install -m 0644 "$work/composer.phar" "$stage/composer.phar"
+  install -m 0644 "$work/manifest.json" "$stage/manifest.json"
+  install -m 0644 "$work/SHA256SUMS" "$stage/SHA256SUMS"
+  install -m 0644 "$work/UPSTREAM-SHA256" "$stage/UPSTREAM-SHA256"
+  mv -- "$stage" "$target"
+  stage=""
+fi
+
+# Never overwrite an unmanaged Composer command. Updates installed by this
+# project use the same marker and an atomic replacement of the wrapper.
+wrapper='/usr/local/bin/composer'
+if [[ -e "$wrapper" || -L "$wrapper" ]]; then
+  [[ -f "$wrapper" && ! -L "$wrapper" ]] &&
+    grep -Fxq '# managed-by: iran-vps-packages composer' "$wrapper" || {
+    echo "Existing $wrapper is not managed by this project; refusing to replace" >&2
+    exit 1
+  }
+fi
+launcher="$(mktemp /usr/local/bin/.ivps-composer.XXXXXXXX)"
+cat > "$launcher" <<EOF
+#!/usr/bin/env bash
+# managed-by: iran-vps-packages composer
+exec "$php_bin" "$base/current/composer.phar" "\$@"
+EOF
+chmod 0755 "$launcher"
+# Switch active release only after its archive has passed every check.
+old=""
+[[ ! -L "$base/current" ]] || old="$(readlink "$base/current")"
+[[ ! -e "$base/current" || -L "$base/current" ]] || {
+  rm -f -- "$launcher"
+  echo "Unmanaged current Composer path; refusing to replace" >&2; exit 1;
+}
+new_link="$base/.current.$$"
+ln -s "$target" "$new_link"
+mv -Tf "$new_link" "$base/current"
+if ! mv -f -- "$launcher" "$wrapper"; then
+  if [[ -n "$old" ]]; then
+    ln -s "$old" "$base/.restore.$$"
+    mv -Tf "$base/.restore.$$" "$base/current"
+  else
+    rm -f "$base/current"
+  fi
+  exit 1
+fi
+"$wrapper" --no-ansi --version
+echo "Composer $COMPOSER_VERSION ($COMPOSER_CHANNEL) installed from verified mirror."
+echo "Active PHAR: $base/current/composer.phar"
+echo "Launcher: $wrapper; PHP: $php_bin"
+echo "Composer package installations still use Packagist and their configured package repositories."

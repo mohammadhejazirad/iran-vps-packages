@@ -95,15 +95,41 @@ curl -fsSLo /tmp/ivps-system.sh https://raw.githubusercontent.com/mohammadhejazi
 
 به‌جای `nginx` یکی از `mysql`، `postgresql`، `redis`، `git` یا `certbot` را وارد کنید. پیش از دسترسی عمومی، پسورد، bind address، authentication و UFW را بررسی کنید.
 
-## Composer
+## Composer — میرور فایل اجرایی اصلی، بدون وابستگی به سایت Composer روی VPS
 
-اگر به `getcomposer.org` دسترسی دارید و PHP نصب شده است:
+در این پروژه فایل `composer.phar` از [سایت رسمی Composer](https://getcomposer.org/download/) دریافت می‌شود. در GitHub Actions، هش SHA-256 منتشرشده توسط سایت اصلی و **attestation مخزن رسمی [composer/composer](https://github.com/composer/composer)** بررسی شده، سپس فایل اصلی بدون تغییر در GitHub Releases قرار می‌گیرد. مطابق توصیه Composer، **اسکریپت Installer خود Composer کپی یا بازنشر نمی‌شود**. این Mirror مستقل و غیررسمی است.
+
+**پیش‌نیازها:** Ubuntu Server 24.04، PHP CLI، `curl`، `jq` و امکان دسترسی به GitHub Releases/CDN. در صورت استفاده از نصب‌کننده PHP همین پروژه، اسکریپت به‌ترتیب نسخه‌های PHP 8.5، 8.4 و 8.3 را شناسایی می‌کند. مسیر اجرای PHP را می‌توان با `COMPOSER_PHP_BIN` مشخص کرد.
+
+**نصب آخرین Composer Stable با یک دستور:**
 
 ```bash
-curl -fsSLo /tmp/ivps-composer.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/composer.sh && sudo bash /tmp/ivps-composer.sh
+curl -fsSLo /tmp/ivps-composer.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/composer.sh && sudo COMPOSER_CHANNEL=stable bash /tmp/ivps-composer.sh
 ```
 
-نصب‌کننده هش SHA-384 اسکریپت رسمی Composer را بررسی می‌کند. **این روش فعلاً Mirror GitHub برای Composer نیست** و برای اجرا به سایت اصلی Composer نیاز دارد.
+**نصب Composer 2.2 LTS:**
+
+```bash
+curl -fsSLo /tmp/ivps-composer.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/composer.sh && sudo COMPOSER_CHANNEL=lts bash /tmp/ivps-composer.sh
+```
+
+**انتخاب نسخه دقیق و PHP سفارشی:**
+
+```bash
+sudo COMPOSER_CHANNEL=stable COMPOSER_VERSION=2.11.3 COMPOSER_PHP_BIN=/opt/iran-vps/php/8.4/current/bin/php bash /tmp/ivps-composer.sh
+```
+
+بعد از نصب:
+
+```bash
+composer --version
+command -v composer
+ls -l /opt/iran-vps/composer/current
+```
+
+هر نسخه بدون بازنویسی نسخه‌های قبلی در `/opt/iran-vps/composer/releases/` ذخیره شده و فرمان مدیریت‌شده `/usr/local/bin/composer` به نسخه فعال اشاره می‌کند. اگر این مسیر از قبل توسط ابزار دیگری ایجاد شده باشد، نصب‌کننده **آن را خودکار جایگزین نمی‌کند**. برای تغییر نسخه، اسکریپت را با `COMPOSER_CHANNEL` یا `COMPOSER_VERSION` دوباره اجرا کنید.
+
+**محدودیت:** این Mirror فقط خود برنامه Composer را تأمین می‌کند؛ برای `composer install` و `composer update` همچنان به مخازن بسته‌های PHP مانند Packagist یا Mirror جداگانه مورد اعتماد نیاز است. بررسی هش موجود در GitHub Release جایگزین منشأ معتبر ناشر نیست؛ GitHub Actions قبل از انتشار آن را با هش منبع رسمی و attestation ناشر تأیید می‌کند. دستورات `sudo` را پیش از اجرا بازبینی کنید.
 
 ## Google Chrome for Testing
 

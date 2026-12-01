@@ -61,13 +61,40 @@ curl -fsSLo /tmp/ivps-system.sh https://raw.githubusercontent.com/mohammadhejazi
 
 Allowed package profiles: `nginx`, `mysql`, `postgresql`, `redis`, `git`, and `certbot`. No firewall rule or network exposure is added; configure authentication and binding before exposing a service.
 
-## Composer (upstream-only)
+## Composer — verified Stable and LTS mirror
+
+This project mirrors the **original unmodified `composer.phar`** from [getcomposer.org/download](https://getcomposer.org/download/). Before publishing, the GitHub Actions job compares the PHAR SHA-256 against Composer.org's own checksum and verifies its upstream `composer/composer` GitHub artifact attestation. It then publishes a checksum manifest with a version-tagged public GitHub Release. **The official Composer installer is not redistributed** (per the upstream download page's guidance). This is a community mirror, not the official hosting service.
+
+Prerequisites: Ubuntu 24.04, PHP CLI, `curl`, `jq`, and network access to the GitHub Release asset CDN. The script auto-detects the isolated PHP 8.5, 8.4 or 8.3 installations from this repository, then system PHP. Set `COMPOSER_PHP_BIN` to an absolute executable PHP path to override it.
+
+**Latest Composer Stable:**
 
 ```bash
-curl -fsSLo /tmp/ivps-composer.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/composer.sh && sudo bash /tmp/ivps-composer.sh
+curl -fsSLo /tmp/ivps-composer.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/composer.sh && sudo COMPOSER_CHANNEL=stable bash /tmp/ivps-composer.sh
 ```
 
-Requires installed PHP and access to `getcomposer.org`; checks the official installer SHA-384. **Not yet a GitHub mirror**.
+**Composer 2.2 LTS:**
+
+```bash
+curl -fsSLo /tmp/ivps-composer.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/composer.sh && sudo COMPOSER_CHANNEL=lts bash /tmp/ivps-composer.sh
+```
+
+**Pin a specific published version and a PHP interpreter:**
+
+```bash
+sudo COMPOSER_CHANNEL=stable COMPOSER_VERSION=2.11.3 COMPOSER_PHP_BIN=/opt/iran-vps/php/8.4/current/bin/php bash /tmp/ivps-composer.sh
+```
+
+**Verify:**
+
+```bash
+composer --version
+readlink /opt/iran-vps/composer/current
+```
+
+The mirror stores versioned PHARs under `/opt/iran-vps/composer/releases/` and manages a launcher at `/usr/local/bin/composer`. It refuses to overwrite a Composer launcher it did not create. Run the same script again to update or select a different channel. The server does **not** need direct access to getcomposer.org, but does need access to GitHub Releases and their download redirects.
+
+**Important:** Composer is a package manager. Mirroring the Composer PHAR does **not** mirror third-party packages from Packagist or other configured repositories. `composer install` / `composer update` still need separate package access. Review downloaded root scripts and pin a tested Git commit in production.
 
 ## Chrome for Testing
 

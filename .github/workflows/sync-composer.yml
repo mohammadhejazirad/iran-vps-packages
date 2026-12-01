@@ -1,0 +1,101 @@
+name: Mirror verified Composer PHAR (Stable and LTS)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sync-composer.yml
+      - scripts/sync/composer.sh
+  schedule:
+    - cron: '19 5 * * 3'
+  workflow_dispatch:
+    inputs:
+      force_verify:
+        description: 'Download and re-verify already-published releases'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  attestations: read
+
+concurrency:
+  group: verified-composer-release-publisher
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: "Composer ${{ matrix.channel }}: official verified PHAR"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [stable, lts]
+    steps:
+      - name: Checkout pinned GitHub Action
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Check prerequisites
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends jq curl ca-certificates php-cli
+          gh version
+      - name: Download from Composer.org and verify against upstream
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMPOSER_CHANNEL: ${{ matrix.channel }}
+          OUT_DIR: ${{ runner.temp }}/composer-mirror
+        run: bash scripts/sync/composer.sh
+      - name: Publish immutable mirror Release and re-download it for verification
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FORCE_VERIFY: ${{ inputs.force_verify == true && 'true' || 'false' }}
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/composer-mirror"
+          tag="$(jq -er '.release_tag' manifest.json)"
+          [[ "$tag" =~ ^composer-(stable|lts)-2\.[0-9]+\.[0-9]+$ ]] || exit 1
+          sha256sum -c SHA256SUMS
+
+          if gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null | grep -qx true; then
+            echo "::error::Existing draft $tag must be inspected; not a published release"
+            exit 1
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            if [[ "$FORCE_VERIFY" == true ]]; then
+              mkdir -p "$RUNNER_TEMP/composer-verify"
+              gh release download "$tag" --dir "$RUNNER_TEMP/composer-verify"
+              (
+                cd "$RUNNER_TEMP/composer-verify"
+                sha256sum -c SHA256SUMS
+              )
+              cmp "$RUNNER_TEMP/composer-verify/SHA256SUMS" SHA256SUMS
+              cmp "$RUNNER_TEMP/composer-verify/manifest.json" manifest.json
+              cmp "$RUNNER_TEMP/composer-verify/UPSTREAM-SHA256" UPSTREAM-SHA256
+              gh attestation verify "$RUNNER_TEMP/composer-verify/composer.phar" --repo composer/composer
+            fi
+            echo "Published Composer release already verified upstream: $tag"
+            exit 0
+          fi
+          gh release create "$tag" --draft --target "$GITHUB_SHA" \
+            --title "Verified Composer PHAR $tag" \
+            --notes "Unmodified composer.phar from getcomposer.org; matching official SHA-256, official detached .asc, and composer/composer GitHub artifact attestation verified before publication. This is a community mirror, NOT Composer's official hosting."
+          gh release upload "$tag" composer.phar composer.phar.asc UPSTREAM-SHA256 SHA256SUMS manifest.json
+          mkdir -p "$RUNNER_TEMP/composer-verify"
+          gh release download "$tag" --dir "$RUNNER_TEMP/composer-verify"
+          (
+            cd "$RUNNER_TEMP/composer-verify"
+            sha256sum -c SHA256SUMS
+          )
+          cmp "$RUNNER_TEMP/composer-verify/SHA256SUMS" SHA256SUMS
+          cmp "$RUNNER_TEMP/composer-verify/manifest.json" manifest.json
+          cmp "$RUNNER_TEMP/composer-verify/UPSTREAM-SHA256" UPSTREAM-SHA256
+          gh attestation verify "$RUNNER_TEMP/composer-verify/composer.phar" --repo composer/composer
+          gh release edit "$tag" --draft=false
+          echo "Published verified official Composer PHAR mirror: $tag"

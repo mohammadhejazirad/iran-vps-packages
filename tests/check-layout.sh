@@ -4,7 +4,9 @@ cd "$(dirname "$0")/.."
 for path in README.md SECURITY.md LICENSE .github/workflows/validate.yml \
   .github/workflows/sync-docker.yml .github/workflows/sync-php.yml \
   scripts/install/docker.sh scripts/install/php.sh scripts/install/system.sh \
-  scripts/sync/docker.sh scripts/sync/php.sh docs/fa/installation.md docs/en/installation.md; do
+  scripts/sync/docker.sh scripts/sync/php.sh scripts/sync/composer.sh \
+  scripts/install/composer.sh .github/workflows/sync-composer.yml \
+  docs/fa/installation.md docs/en/installation.md; do
   test -s "$path" || { echo "Missing file: $path" >&2; exit 1; }
 done
 while IFS= read -r -d '' file; do

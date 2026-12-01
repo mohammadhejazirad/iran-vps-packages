@@ -1,6 +1,14 @@
 {
   "id": "composer",
-  "status": "external",
+  "status": "mirror-beta",
   "source": "https://getcomposer.org/download/",
-  "description": "Verified upstream installer via SHA-384, requires upstream availability"
+  "versions_api": "https://getcomposer.org/versions",
+  "upstream_project": "https://github.com/composer/composer",
+  "supported_channels": [
+    "stable",
+    "lts"
+  ],
+  "mirror_distribution": "Original upstream composer.phar only, verified by upstream SHA256 and official GitHub attestation",
+  "target": "Ubuntu 24.04 with PHP CLI",
+  "notes": "Composer PHAR mirrored via immutable versioned GitHub Releases. Composer's upstream installer script is not redistributed."
 }
