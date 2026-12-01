@@ -1,5 +1,10 @@
 name: Verify official PHP source install on clean Ubuntu
 on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/test-php-install.yml
+      - scripts/install/php.sh
   workflow_run:
     workflows: ["Mirror official PHP.net source (8.3, 8.4, 8.5)"]
     types: [completed]
@@ -29,7 +34,8 @@ jobs:
       - name: Compile and start isolated official PHP-FPM
         env:
           PHP_MINOR: ${{ matrix.minor }}
-        run: sudo PHP_MINOR="$PHP_MINOR" bash scripts/install/php.sh
+          GH_TOKEN: ${{ github.token }}
+        run: sudo PHP_MINOR="$PHP_MINOR" GH_TOKEN="$GH_TOKEN" bash scripts/install/php.sh
       - name: Assert PHP CLI, extension set, and independent FPM service
         env:
           PHP_MINOR: ${{ matrix.minor }}
