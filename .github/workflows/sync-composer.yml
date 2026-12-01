@@ -77,7 +77,7 @@ jobs:
               )
               cmp "$RUNNER_TEMP/composer-verify/SHA256SUMS" SHA256SUMS
               cmp "$RUNNER_TEMP/composer-verify/manifest.json" manifest.json
-              cmp "$RUNNER_TEMP/composer-verify/UPSTREAM-SHA256" UPSTREAM-SHA256
+              cmp "$RUNNER_TEMP/composer-verify/UPSTREAM-SHA256SUM" UPSTREAM-SHA256SUM
               gh attestation verify "$RUNNER_TEMP/composer-verify/composer.phar" --repo composer/composer
             fi
             echo "Published Composer release already verified upstream: $tag"
@@ -86,7 +86,7 @@ jobs:
           gh release create "$tag" --draft --target "$GITHUB_SHA" \
             --title "Verified Composer PHAR $tag" \
             --notes "Unmodified composer.phar from getcomposer.org; matching official SHA-256, official detached .asc, and composer/composer GitHub artifact attestation verified before publication. This is a community mirror, NOT Composer's official hosting."
-          gh release upload "$tag" composer.phar composer.phar.asc UPSTREAM-SHA256 SHA256SUMS manifest.json
+          gh release upload "$tag" composer.phar composer.phar.asc UPSTREAM-SHA256SUM SHA256SUMS manifest.json
           mkdir -p "$RUNNER_TEMP/composer-verify"
           gh release download "$tag" --dir "$RUNNER_TEMP/composer-verify"
           (
@@ -95,7 +95,7 @@ jobs:
           )
           cmp "$RUNNER_TEMP/composer-verify/SHA256SUMS" SHA256SUMS
           cmp "$RUNNER_TEMP/composer-verify/manifest.json" manifest.json
-          cmp "$RUNNER_TEMP/composer-verify/UPSTREAM-SHA256" UPSTREAM-SHA256
+          cmp "$RUNNER_TEMP/composer-verify/UPSTREAM-SHA256SUM" UPSTREAM-SHA256SUM
           gh attestation verify "$RUNNER_TEMP/composer-verify/composer.phar" --repo composer/composer
           gh release edit "$tag" --draft=false
           echo "Published verified official Composer PHAR mirror: $tag"
