@@ -62,34 +62,19 @@ curl_php "$url.asc" "$WORK/$file.asc"
 }
 tar -tJf "$WORK/$file" >/dev/null
 
-# Retrieve public keys from keyservers only, NEVER source tarballs or binaries.
-# Keyserver contents cannot change the pinned trust anchors.
-available=0
+# Obtain the release-manager keyring from PHP.net itself. Never use third-party
+# keyservers, mirrors or untrusted packages to satisfy the upstream-only policy.
+curl_php "https://www.php.net/distributions/php-keyring.gpg" "$WORK/php-keyring.gpg"
+# Import the upstream keyring, then restrict accepted signers to branch-specific,
+# independently pinned release-manager fingerprints from php.net/gpg-keys.php.
+gpg --batch --homedir "$WORK/gnupg" --import "$WORK/php-keyring.gpg" >/dev/null 2>&1
 for fp in "${approved[@]}"; do
-  keyfile="$WORK/key-$fp.asc"
-  if ! curl --proto '=https' --proto-redir '=https' --tlsv1.2 \
-      --fail --silent --show-error --location --retry 2 \
-      --connect-timeout 10 --max-time 35 \
-      "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x$fp" \
-      -o "$keyfile"; then
-    if ! curl --proto '=https' --proto-redir '=https' --tlsv1.2 \
-        --fail --silent --show-error --location --retry 2 \
-        --connect-timeout 10 --max-time 35 \
-        "https://keys.openpgp.org/vks/v1/by-fingerprint/$fp" \
-        -o "$keyfile"; then
-      echo "Key transport unavailable for $fp" >&2
-      continue
-    fi
-  fi
-  primary="$(gpg --batch --show-keys --with-colons "$keyfile" 2>/dev/null | awk -F: '$1=="fpr"{print $10;exit}')"
-  if [[ "$primary" != "$fp" ]]; then
-    echo "Rejecting key with wrong fingerprint for $fp" >&2
-    continue
-  fi
-  gpg --batch --homedir "$WORK/gnupg" --import "$keyfile" >/dev/null 2>&1
-  available=$(( available + 1 ))
+  gpg --batch --homedir "$WORK/gnupg" --list-keys --with-colons "$fp" \
+    | awk -F: -v expected="$fp" '$1=="fpr" && $10==expected {found=1} END {exit !found}' || {
+    echo "Missing expected PHP release manager in official keyring: $fp" >&2
+    exit 1
+  }
 done
-(( available > 0 )) || { echo "No PHP release-manager public keys imported" >&2; exit 1; }
 gpg --batch --homedir "$WORK/gnupg" --status-fd 1 \
   --verify "$WORK/$file.asc" "$WORK/$file" >"$WORK/gpg-status.txt" 2>"$WORK/gpg-errors.txt" || {
   cat "$WORK/gpg-errors.txt" >&2
