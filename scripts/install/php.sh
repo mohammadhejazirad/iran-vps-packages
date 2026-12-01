@@ -47,8 +47,16 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 mkdir -m 0700 "$work/gnupg"
 api="https://api.github.com/repos/$REPO/releases?per_page=100"
-curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fLSs \
-  --retry 4 --connect-timeout 20 --max-time 120 "$api" -o "$work/releases.json"
+# GitHub Actions shared runner IPs are often rate-limited. Authenticate API
+# metadata requests when GH_TOKEN is present; users on ordinary VPS may use
+# the unauthenticated public API. Never pass this token to asset redirects.
+api_headers=()
+if [[ -n "${GH_TOKEN:-}" ]]; then
+  api_headers=(-H "Authorization: Bearer $GH_TOKEN")
+fi
+curl --proto '=https' --tlsv1.2 -fSs \
+  --retry 4 --connect-timeout 20 --max-time 120 \
+  "${api_headers[@]}" "$api" -o "$work/releases.json"
 jq -e 'type == "array"' "$work/releases.json" >/dev/null || exit 1
 
 if [[ -z "$PHP_VERSION" ]]; then
