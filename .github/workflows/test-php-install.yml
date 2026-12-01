@@ -29,7 +29,8 @@ jobs:
       - name: Compile and start isolated official PHP-FPM
         env:
           PHP_MINOR: ${{ matrix.minor }}
-        run: sudo PHP_MINOR="$PHP_MINOR" bash scripts/install/php.sh
+          GH_TOKEN: ${{ github.token }}
+        run: sudo PHP_MINOR="$PHP_MINOR" GH_TOKEN="$GH_TOKEN" bash scripts/install/php.sh
       - name: Assert PHP CLI, extension set, and independent FPM service
         env:
           PHP_MINOR: ${{ matrix.minor }}
