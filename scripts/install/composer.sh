@@ -177,7 +177,7 @@ launcher="$(mktemp /usr/local/bin/.ivps-composer.XXXXXXXX)"
 cat > "$launcher" <<EOF
 #!/usr/bin/env bash
 # managed-by: iran-vps-packages composer
-exec "$php_bin" "$base/current/composer.phar" "\\$@"
+exec "$php_bin" "$base/current/composer.phar" "\$@"
 EOF
 chmod 0755 "$launcher"
 # Switch active release only after its archive has passed every check.
