@@ -60,4 +60,4 @@ jobs:
         run: |
           set -Eeuo pipefail
           sudo -u nobody /usr/local/bin/composer --no-ansi --version
-          test "$(stat -c '%a' "/opt/iran-vps/composer/current")" = 755
+          test "$(stat -Lc '%a' "/opt/iran-vps/composer/current")" = 755
