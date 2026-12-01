@@ -46,31 +46,44 @@ sudo docker buildx version
 
 **نکته:** گروه `docker` دسترسی نزدیک به root دارد؛ اضافه‌کردن کاربر به آن در این پروژه خودکار انجام نمی‌شود.
 
-## PHP 8.4 / 8.5 برای Laravel
+## PHP 8.3 / 8.4 / 8.5 از منابع رسمی PHP.net
 
-[اسکریپت نصب PHP](../../scripts/install/php.sh) — بسته‌ها از Releaseهای نسخه‌بندی‌شده منبع امضاشده Sury دریافت می‌شوند.
+سورس PHP فقط از [صفحه دانلود رسمی PHP](https://www.php.net/downloads.php) و API رسمی آن در GitHub Actions دانلود می‌شود. امضای GPG با کلیدهای ثبت‌شده در [فهرست رسمی کلیدهای PHP](https://www.php.net/gpg-keys.php) بررسی می‌شود. فایل اصلی بدون تغییر در GitHub Releases با برچسب `php-src-8.x.y` منتشر می‌شود. فایل‌های قدیمی Sury در ریپازیتوری باقی می‌مانند اما نصب‌کننده جدید هرگز از آن‌ها استفاده نمی‌کند.
 
-PHP 8.4:
+**سرور پشتیبانی‌شده:** Ubuntu 24.04 amd64 با حداقل حدود ۲ گیگابایت RAM (برای کامپایل بهتر است RAM و Swap بیشتر باشد)، فضای دیسک چند گیگابایت، systemd و مخازن Ubuntu در دسترس برای کتابخانه‌های ساخت.
+
+نصب PHP 8.3:
+
+```bash
+curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.3 bash /tmp/ivps-php.sh
+```
+
+نصب PHP 8.4:
 
 ```bash
 curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.4 bash /tmp/ivps-php.sh
 ```
 
-PHP 8.5:
+نصب PHP 8.5:
 
 ```bash
 curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.5 bash /tmp/ivps-php.sh
 ```
 
-بعد از نصب:
+بعد از نصب مسیرها و سرویس‌ها جدا هستند:
 
 ```bash
-php8.4 -v
-php8.4 -m
-sudo systemctl status php8.4-fpm --no-pager
+/opt/iran-vps/php/8.3/current/bin/php -v
+/opt/iran-vps/php/8.4/current/bin/php -v
+/opt/iran-vps/php/8.5/current/bin/php -v
+sudo systemctl status ivps-php83 --no-pager
+sudo systemctl status ivps-php84 --no-pager
+sudo systemctl status ivps-php85 --no-pager
 ```
 
-افزونه‌های رایج `curl`، `mbstring`، `xml`، `zip`، `bcmath`، `intl`، `mysql`، `pgsql`، `sqlite3` و `gd` در پروفایل قرار دارند. **OPcache** در PHP 8.4 به‌صورت بسته جداگانه اضافه می‌شود؛ در PHP 8.5 این قابلیت بخشی از خود PHP است و بسته `php8.5-opcache` وجود ندارد. اگر در Release بسته‌ای موجود نباشد، نصب‌کننده خطا می‌دهد. وابستگی‌های Ubuntu از Mirror عادی سیستم دریافت می‌شوند. **اگر قبلاً PHP از PPA قدیمی Ondřej یا Sury دیگری نصب کرده‌اید، ابتدا تعارض منابع و نسخه‌های موجود را بررسی کنید.** این ابزار تنظیمات Nginx یا اپلیکیشن Laravel را عوض نمی‌کند.
+سوکت PHP-FPM: `/run/ivps-php83/fpm.sock`، `/run/ivps-php84/fpm.sock` و `/run/ivps-php85/fpm.sock`. در پیکربندی Nginx برای هر پروژه باید سوکت موردنظر را انتخاب کنید. افزونه‌های رایج Laravel (mbstring، PDO، MySQL، PostgreSQL، SQLite، GD، intl، zip، curl، XML و ... ) از سورس اصلی ساخته می‌شوند. **این دستور هیچ نسخه‌ای از PHP سیستم را حذف یا پیش‌فرض `/usr/bin/php` را تغییر نمی‌دهد.** برای PHP 8.5، OPcache در خود PHP وجود دارد و فایل جداگانه `opcache.so` بارگذاری نمی‌شود.
+
+برای استفاده در Production ابتدا تمام موارد را در محیط آزمایشی نصب و بررسی کنید؛ موفقیت انتشار سورس به‌تنهایی موفقیت کامپایل یا نصب روی VPS واقعی را تضمین نمی‌کند.
 
 ## نصب از مخازن پیش‌فرض Ubuntu
 
