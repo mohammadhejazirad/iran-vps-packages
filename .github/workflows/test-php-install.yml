@@ -1,5 +1,10 @@
 name: Verify official PHP source install on clean Ubuntu
 on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/test-php-install.yml
+      - scripts/install/php.sh
   workflow_run:
     workflows: ["Mirror official PHP.net source (8.3, 8.4, 8.5)"]
     types: [completed]
