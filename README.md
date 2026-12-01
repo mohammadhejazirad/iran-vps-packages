@@ -1,0 +1,146 @@
+# Iran VPS Packages | بسته‌های نرم‌افزاری برای VPS ایران
+
+[فارسی](#فارسی) · [English](#english) · [Security](SECURITY.md) · [Releases](https://github.com/mohammadhejazirad/iran-vps-packages/releases)
+
+> **v0.1 / Beta.** A *selective* package mirror, **not** a full Ubuntu mirror. No package is marked production-ready until it passes publishing CI **and** a real clean-VPS installation test. A GitHub Release is needed before a mirror-backed installer can succeed.
+
+## فارسی
+
+هدف: نصب آسان و قابل ممیزی نرم‌افزارهای رایج روی VPSهای ایران، مخصوصاً بسته‌هایی که منابع اختصاصی آن‌ها محدود یا مسدود هستند. هر برنامه پوشه، منبع رسمی، Workflow انتشار، اسکریپت نصب و مستندات خودش را دارد؛ فایل‌های باینری بزرگ در **GitHub Releases** قرار می‌گیرند، نه در تاریخچه Git.
+
+### راهنمای سریع نصب
+
+برای **Ubuntu Server 24.04 amd64** ابتدا پیش‌نیازها را با Mirror عادی Ubuntu نصب کنید:
+
+```bash
+sudo apt-get update && sudo apt-get install -y ca-certificates curl jq coreutils util-linux
+```
+
+**Docker Engine + CLI + Compose + Buildx** از Release منتخب GitHub:
+
+```bash
+curl -fsSLo /tmp/ivps-docker.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/docker.sh && sudo bash /tmp/ivps-docker.sh
+```
+
+**PHP 8.4 + PHP-FPM + افزونه‌های Laravel** از Sury Mirror منتشرشده:
+
+```bash
+curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.4 bash /tmp/ivps-php.sh
+```
+
+برای PHP 8.5، مقدار `PHP_MINOR=8.5` را جایگزین کنید. توجه: اگر قبلاً PHP را از PPA قدیمی نصب کرده‌اید، ابتدا تعارض نسخه‌ها و APT sources را بررسی کنید.
+
+**Nginx** از مخزن امضاشده Ubuntu (بدون Mirror اضافه):
+
+```bash
+curl -fsSLo /tmp/ivps-system.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/system.sh && sudo bash /tmp/ivps-system.sh nginx
+```
+
+برای **MySQL**، **PostgreSQL**، **Redis**، **Git** یا **Certbot** آخر دستور `nginx` را با `mysql`، `postgresql`، `redis`، `git` یا `certbot` عوض کنید.
+
+**تست تشخیصی بدون تغییر سرور:**
+
+```bash
+curl -fsSLo /tmp/ivps-doctor.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/doctor.sh && bash /tmp/ivps-doctor.sh
+```
+
+**مهم:** دستورات تک‌خطی کد دانلودشده را با `sudo` اجرا می‌کنند. در سرور اصلی ابتدا [کد اسکریپت](scripts/install/docker.sh) را بازبینی کنید و ترجیحاً از نسخه ثابت Commit استفاده کنید. برای اولین آزمایش VirtualBox یا VPS آزمایشی مناسب است.
+
+[آموزش کامل نصب فارسی](docs/fa/installation.md) · [نصب آفلاین فارسی](docs/fa/offline.md)
+
+### وضعیت پشتیبانی
+
+| نرم‌افزار | دسته | روش دریافت | وضعیت |
+| --- | --- | --- | --- |
+| Docker Engine, CLI, containerd, Buildx, Compose | `docker` | بسته‌های رسمی امضاشده → GitHub Releases | **Beta — نیازمند تست VPS** |
+| PHP 8.4 / 8.5 و افزونه‌های Laravel | `php` | Sury signed APT → GitHub Releases | **Beta — نیازمند تست VPS** |
+| Nginx | `nginx` | مخزن Ubuntu | اسکریپت آماده، بدون Mirror اختصاصی |
+| MySQL | `mysql` | مخزن Ubuntu | اسکریپت آماده، بدون Mirror اختصاصی |
+| PostgreSQL | `postgresql` | مخزن Ubuntu | اسکریپت آماده، بدون Mirror اختصاصی |
+| Redis | `redis` | مخزن Ubuntu | اسکریپت آماده، بدون Mirror اختصاصی |
+| Git و Certbot | `git`, `certbot` | مخزن Ubuntu | اسکریپت آماده |
+| Composer | `composer` | نصب‌کننده رسمی با بررسی SHA-384 | مستقیم؛ **Mirror نشده** |
+| Chrome for Testing | `chrome` | [ریپازیتوری مستقل](https://github.com/mohammadhejazirad/install-google-chrome-server) | مستقل |
+| Node.js, MongoDB, GitHub CLI, Caddy | `nodejs`, `mongodb`, `github-cli`, `caddy` | منابع رسمی در `catalog/` | **برنامه‌ریزی؛ نصب Mirror فعال نیست** |
+
+نرم‌افزارهای `planned` عمداً با دستور نصب نامعتبر نمایش داده نمی‌شوند. هر کدام پس از تأیید امضای منبع، وابستگی‌ها، مجوز بازتوزیع و تست نسخه Ubuntu به چرخه انتشار اضافه می‌شوند.
+
+### انتشار و به‌روزرسانی هفتگی
+
+- **GitHub Actions → Sync Docker Packages**: چهارشنبه‌ها، 04:17 UTC؛ با `Run workflow` اجرای دستی دارد.
+- **GitHub Actions → Sync PHP/Laravel packages**: چهارشنبه‌ها، 04:41 UTC برای PHP 8.4 و 8.5؛ اجرای دستی نیز دارد.
+- `force_verify=true` فایل‌های Release موجود را مجدداً دانلود و با Manifest بررسی می‌کند؛ فایل‌های منتشرشده بی‌دلیل جایگزین نمی‌شوند.
+- هر انتشار شامل فایل‌های `.deb`، فهرست `SHA256SUMS` و `manifest.json` است.
+- اگر مخزن Ubuntu معمولی سرور در دسترس نباشد، Dependencyهای سیستم‌عامل نیز ممکن است نصب نشوند.
+
+### ساختار پروژه
+
+```text
+iran-vps-packages/
+├── .github/workflows/       # Weekly, manual sync and CI
+├── catalog/                 # Products, status, verified upstream URLs
+├── scripts/sync/            # Download from signed upstream APT
+├── scripts/install/         # Copy/paste VPS installers
+├── scripts/doctor.sh        # Read-only diagnostic
+├── docs/fa/                 # مستندات فارسی
+├── docs/en/                 # English documentation
+├── tests/                   # Safety and structure checks
+├── README.md
+└── SECURITY.md
+```
+
+### امنیت و محدودیت‌ها
+
+هیچ کلید خصوصی، توکن، فایل `.env` یا باینری حجیمی داخل Git نگهداری نمی‌شود. Workflowها حداقل دسترسی لازم (`contents: write` فقط برای Release publisher) دارند. منبع Docker با fingerprint مشخص و منبع Sury با fingerprint مشخص محدود شده‌اند، و تأیید امضای APT فعال است. SHA-256 در Release **به‌تنهایی** اثبات اصالت ناشر نیست. تغییر `trusted=yes` یا غیرفعال‌کردن TLS/GPG ممنوع است.
+
+فایل‌های Releases به Redirect و CDNهای GitHub وابسته‌اند. اگر روی VPS ایران بسته‌ها دریافت نشدند، باید از سیستم قابل‌دسترسی دیگری دانلود و با هش تطبیق داده شوند. این پروژه راه عبور از محدودیت شبکه را تضمین نمی‌کند. نرم‌افزارها مجوز مستقل خود را دارند و هرگونه بازتوزیع باید با مجوزهای آن‌ها سازگار باشد.
+
+## English
+
+**Iran VPS Packages** is a small, auditable, selective repository for software that is difficult to download from upstream vendor channels on some Iranian Linux VPS networks. It is *not* an Ubuntu package mirror and does not replace APT's trust model.
+
+### Quick start — Ubuntu 24.04 amd64
+
+**Prerequisites** from your regular Ubuntu mirror:
+
+```bash
+sudo apt-get update && sudo apt-get install -y ca-certificates curl jq coreutils util-linux
+```
+
+**Docker + Compose + Buildx**, from a versioned, checksum-verified GitHub Release:
+
+```bash
+curl -fsSLo /tmp/ivps-docker.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/docker.sh && sudo bash /tmp/ivps-docker.sh
+```
+
+**PHP 8.4 and Laravel extensions**, from an upstream-signed Sury snapshot released on GitHub:
+
+```bash
+curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.4 bash /tmp/ivps-php.sh
+```
+
+**Nginx** from standard Ubuntu repositories (replace `nginx` with `mysql`, `postgresql`, `redis`, `git`, or `certbot` for other distro packages):
+
+```bash
+curl -fsSLo /tmp/ivps-system.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/system.sh && sudo bash /tmp/ivps-system.sh nginx
+```
+
+**Read-only diagnostics**:
+
+```bash
+curl -fsSLo /tmp/ivps-doctor.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/doctor.sh && bash /tmp/ivps-doctor.sh
+```
+
+Read the scripts before running downloaded code as root. Prefer pinning a reviewed Git commit for production systems. Workflows cannot guarantee that GitHub's asset CDN is reachable from your VPS.
+
+[Complete English usage guide](docs/en/installation.md) · [Offline transfer guide](docs/en/offline.md)
+
+### Scope, release policy and current status
+
+Docker and PHP 8.4/8.5 are **beta mirror-backed installers** for **Ubuntu 24.04 amd64 only**. Both use upstream signed APT indexes during publishing and verify downloaded Release files before installation. This is not an independent signature for assets. **Do not assume production certification from successful GitHub Actions alone.**
+
+MySQL, PostgreSQL, Redis and Nginx scripts use standard signed Ubuntu APT sources. Composer uses its upstream official installer with a SHA-384 check but is not mirrored yet. Chrome is covered in the [separate project](https://github.com/mohammadhejazirad/install-google-chrome-server). Node.js, MongoDB, Caddy and GitHub CLI are catalogued as *planned* until end-to-end verification and redistribution review are completed.
+
+Maintainers can start weekly or on-demand publishing from **Actions → Sync Docker Packages** and **Sync PHP/Laravel packages**, or use `force_verify=true` to check a previously published immutable-version Release. Every Release provides `.deb` payloads, `manifest.json` and `SHA256SUMS`.
+
+See [SECURITY.md](SECURITY.md) for disclosure, the trust boundary, and hardening. The MIT license governs this repository's own source code, **not mirrored third-party packages**.
