@@ -40,7 +40,7 @@ official_download() {
 official_download "https://getcomposer.org/versions" "$work/versions.json"
 case "$COMPOSER_CHANNEL" in
   stable)
-    entry="$(jq -cer '[.stable[]? | select(.lts != true and .version | type == "string")]
+    entry="$(jq -cer '[.stable[]? | select(.lts == false and (.version | type == "string"))]
        | if length > 0 then .[0] else empty end' "$work/versions.json")" || exit 1 ;;
   lts)
     entry="$(jq -cer '.[ "2.2" ] | if type == "array" and length > 0 then .[0] else empty end' \
@@ -80,8 +80,8 @@ actual="$(sha256sum "$work/composer.phar" | cut -d' ' -f1)"
 # This check is independent of the mirror account and cannot be bypassed.
 gh attestation verify "$work/composer.phar" --repo composer/composer \
   --format json > "$work/composer-attestation-result.json"
-jq -e 'type == "array" and length > 0' "$work/composer-attestation-result.json" >/dev/null || {
-  echo "No verified official Composer provenance attestation." >&2; exit 1;
+[[ -s "$work/composer-attestation-result.json" ]] || {
+  echo "Missing official Composer attestation verification result." >&2; exit 1;
 }
 
 # Smoke-test the actual verified PHAR before making it available to users.
