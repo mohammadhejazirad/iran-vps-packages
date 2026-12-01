@@ -102,6 +102,8 @@ class RepositoryTests(unittest.TestCase):
         self.assertIn('gh attestation verify', publisher)
         self.assertIn('--repo composer/composer', publisher)
         self.assertIn('composer.phar.asc', publisher)
+        self.assertIn('release-assets.githubusercontent.com', publisher)
+        self.assertIn('Non-signature Composer redirect to GitHub assets blocked', publisher)
         self.assertIn('composer.phar.sha256sum', publisher)
         self.assertNotIn('composer.github.io/installer.sig', publisher)
         self.assertNotIn('getcomposer.org/installer', publisher)
