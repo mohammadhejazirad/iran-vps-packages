@@ -1,12 +1,23 @@
-# انتقال و نصب آفلاین بسته‌ها
+# نصب از روی فایل محلی در شبکهٔ محدود
 
-اگر دانلود از GitHub Releases روی VPS ایران مسدود است، **تمام** Assetهای Release مناسب سیستم و فایل `SHA256SUMS` را از یک ماشین قابل‌دسترسی دریافت کنید. **هش را از یک منبع قابل‌اعتماد مستقل تأیید کنید**؛ فایل SHA منتشرشده در همان Release به‌تنهایی اثبات اصالت نیست.
+باز شدن صفحهٔ GitHub یا نتیجهٔ Speedtest ثابت نمی‌کند فایل Release روی VPS دانلود می‌شود. برای تشخیص، نشانی یکی از Assetهای واقعی را به ابزار بده:
 
-1. از [Releases](https://github.com/mohammadhejazirad/iran-vps-packages/releases) نسخه سازگار با `noble-amd64` را انتخاب کنید؛ فایل‌های Docker و PHP را با هم مخلوط نکنید.
-2. در سیستم دانلودکننده، `sha256sum -c SHA256SUMS` را در پوشه فایل‌ها اجرا کنید.
-3. بسته‌ها را از طریق SSH به سرور منتقل کنید: `scp -P YOUR_SSH_PORT *.deb SHA256SUMS USER@SERVER:/tmp/ivps/`.
-4. در سرور وارد `/tmp/ivps/` شوید و مجدداً `sha256sum -c SHA256SUMS` را اجرا کنید.
-5. حتماً اطلاعات `dpkg-deb -f package.deb Package Architecture Version` را بررسی کنید؛ سپس برنامه APT را شبیه‌سازی کنید: `sudo apt-get -s install ./*.deb`. اگر بسته موجودی حذف می‌شود، متوقف شوید.
-6. با وجود دسترسی به مخازن **پیش‌فرض Ubuntu** برای وابستگی‌ها، پس از تأیید موارد بالا `sudo apt-get install ./*.deb` را اجرا کنید.
+    bash scripts/doctor.sh --asset 'HTTPS_ASSET_URL'
 
-این روش تمام وابستگی‌های Ubuntu را آفلاین نمی‌کند. برای سرور واقعاً Air-gapped، Dependency closure کامل باید جداگانه آماده شود؛ این پروژه فعلاً چنین ادعایی ندارد.
+اول با manifest.json و بعد با یک فایل حجیم‌تر آزمایش کن.
+
+۱. اسکریپت نصب را از یک **Commit کامل و بازبینی‌شده** بردار، نه از یک شاخهٔ قابل تغییر که مستقیم با sudo اجرا شود.
+۲. روی رایانهٔ متصل از [Releases](https://github.com/mohammadhejazirad/iran-vps-packages/releases) پوشهٔ جداگانه برای **یک** Tag بساز و همهٔ فایل‌های آن را بگیر:
+
+    gh release download "$TAG" --repo mohammadhejazirad/iran-vps-packages --dir "$BUNDLE"
+
+۳. داخل پوشه sha256sum --strict -c SHA256SUMS را اجرا کن. این فقط بررسی سالم‌ماندن انتقال است. منشأ را جداگانه بررسی کن: Docker با هش‌های فهرست امضاشدهٔ رسمی APT، PHP با امضای PHP.net و Composer با gh attestation verify composer.phar --repo composer/composer یا هش مستقل Composer.org. اگر می‌خواهی خود فهرست روی VPS هم ثابت باشد، خروجی sha256sum SHA256SUMS را از مسیری مطمئن و جدا از فایل‌ها نگه دار.
+۴. پوشهٔ آماده و اسکریپت بازبینی‌شده را با SSH به مسیر خصوصی روی VPS منتقل کن. کلید میزبان SSH را بررسی کن.
+
+## نصب روی Ubuntu 24.04
+
+    sudo IVPS_SHA256SUMS_DIGEST=YOUR_VERIFIED_64_HEX bash ./docker.sh --from-dir /path/to/docker-bundle
+    sudo PHP_MINOR=8.4 IVPS_SHA256SUMS_DIGEST=YOUR_VERIFIED_64_HEX bash ./php.sh --from-dir /path/to/php-bundle
+    sudo COMPOSER_CHANNEL=stable IVPS_SHA256SUMS_DIGEST=YOUR_VERIFIED_64_HEX bash ./composer.sh --from-dir /path/to/composer-bundle
+
+هش نمونه را جایگزین کن و PHP minor یا کانال Composer را مطابق manifest تعیین کن. نصب‌کنندهٔ PHP امضای بالادستی را دوباره بررسی می‌کند. در حالت محلی هیچ تماسی با API/CDN گیت‌هاب لازم نیست؛ وابستگی‌های Docker و PHP همچنان ممکن است از APT عادی Ubuntu دریافت شوند. نصب کاملاً آفلاین به مجموعهٔ مستقل و بررسی‌شدهٔ تمام وابستگی‌ها نیاز دارد. ایمیج Docker و بسته‌های پروژهٔ Composer هم جدا هستند.

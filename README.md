@@ -1,163 +1,101 @@
 # Iran VPS Packages | بسته‌های نرم‌افزاری برای VPS ایران
 
-[فارسی](#فارسی) · [English](#english) · [Security](SECURITY.md) · [Releases](https://github.com/mohammadhejazirad/iran-vps-packages/releases)
-
-> **v0.1 / Beta.** A *selective* package mirror, **not** a full Ubuntu mirror. No package is marked production-ready until it passes publishing CI **and** a real clean-VPS installation test. A GitHub Release is needed before a mirror-backed installer can succeed.
+[راهنمای فارسی](docs/fa/installation.md) · [انتقال با فایل محلی](docs/fa/offline.md) · [English](#english) · [Releases](https://github.com/mohammadhejazirad/iran-vps-packages/releases) · [Security](SECURITY.md)
 
 ## فارسی
 
-هدف: نصب آسان و قابل ممیزی نرم‌افزارهای رایج روی VPSهای ایران، مخصوصاً بسته‌هایی که منابع اختصاصی آن‌ها محدود یا مسدود هستند. هر برنامه پوشه، منبع رسمی، Workflow انتشار، اسکریپت نصب و مستندات خودش را دارد؛ فایل‌های باینری بزرگ در **GitHub Releases** قرار می‌گیرند، نه در تاریخچه Git.
+این پروژه یک **میرور گزینشی آزمایشی** برای VPS ایران است. Docker، سورس رسمی PHP و فایل اجرایی Composer را از GitHub Releases می‌گیرد. بسته‌های سیستم و وابستگی‌ها همچنان از مخازن APT تنظیم‌شدهٔ Ubuntu می‌آیند. پروژه جایگزین کامل مخازن Ubuntu، Packagist، Docker Hub یا Let’s Encrypt نیست.
 
-### راهنمای سریع نصب
+### نصب مستقیم با یک دستور
 
-برای **Ubuntu Server 24.04 amd64** ابتدا پیش‌نیازها را با Mirror عادی Ubuntu نصب کنید:
+با SSH وارد VPS شو و **فقط دستور برنامهٔ موردنیازت** را کپی و اجرا کن. لازم نیست قبلش مخزن را clone کنی، متغیری تنظیم کنی یا خودت پیش‌نیازها را نصب کنی. برای حساب معمولی، sudo لازم است و ممکن است رمز بخواهد. اگر تازه می‌خواهی امتحان کنی، از Ubuntu 24.04 amd64 آزمایشی شروع کن.
 
-```bash
-sudo apt-get update && sudo apt-get install -y ca-certificates curl jq coreutils util-linux
-```
+دستور پیش از اجرای اسکریپت هش آن را بررسی می‌کند. ابزار نصب نسخهٔ Ubuntu و معماری را کنترل می‌کند، پیش‌نیازهای جاافتاده را از APT می‌گیرد، نصب‌کنندهٔ مقصد را تأیید می‌کند و مرحلهٔ خطا را نشان می‌دهد. اسکریپت‌های نصب فایل‌های Release را هم جداگانه بررسی می‌کنند.
 
-**Docker Engine + CLI + Compose + Buildx** از Release منتخب GitHub:
-
-```bash
-curl -fsSLo /tmp/ivps-docker.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/docker.sh && sudo bash /tmp/ivps-docker.sh
-```
-
-**PHP 8.3 / 8.4 / 8.5 + PHP-FPM + افزونه‌های Laravel** از **سورس رسمی PHP.net** (کامپایل مستقل در سرور):
+<!-- BEGIN FA QUICK COMMANDS -->
+**Docker Engine + Compose + Buildx**
 
 ```bash
-curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.4 bash /tmp/ivps-php.sh
+bash -c 'set -Eeuo pipefail; . /etc/os-release; [[ "$ID" == ubuntu ]] || { echo "Ubuntu required" >&2; exit 2; }; root(){ if [[ $(id -u) == 0 ]]; then "$@"; else sudo "$@"; fi; }; if ! command -v curl >/dev/null || [[ ! -s /etc/ssl/certs/ca-certificates.crt ]]; then root apt-get -o Acquire::Retries=3 update --error-on=any; root apt-get -o DPkg::Lock::Timeout=60 --no-remove install -y --no-install-recommends curl ca-certificates; fi; d=$(mktemp -d); cleanup(){ rm -rf -- "$d"; }; trap cleanup EXIT; curl --proto "=https" --proto-redir "=https" --tlsv1.2 -fsSL --retry 3 --connect-timeout 12 --max-time 60 https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/bootstrap.sh -o "$d/ivps.sh"; (cd "$d"; printf "%s  ivps.sh\n" 4d8de9a422f67c2dac2d8450e0066d913d72429ac1a1142646e602be14b6ea1a | sha256sum --strict -c -); root bash "$d/ivps.sh" "$1"' -- docker
 ```
 
-برای PHP 8.3 یا 8.5 به‌ترتیب مقدار `PHP_MINOR=8.3` یا `PHP_MINOR=8.5` را تنظیم کنید. هر شاخه در مسیر مستقل `/opt/iran-vps/php/8.x/` همراه سرویس FPM مجزا نصب می‌شود؛ `/usr/bin/php` سیستم تغییر نمی‌کند. اسکریپت سورس رسمی امضاشده PHP را از GitHub Releases دریافت، امضا و SHA-256 را بررسی و روی سرور کامپایل می‌کند. **این روش بسته‌های Sury یا بسته‌های PHP از Mirror شخص ثالث را نصب نمی‌کند.** کامپایل و نصب وابستگی‌های Ubuntu زمان‌بر است؛ ابتدا روی VPS آزمایشی تست کنید.
-
-**Composer (Stable / LTS)** از فایل اجرایی اصلی و امضاشده Composer.org، منتشرشده در GitHub Releases (بدون نیاز سرور به getcomposer.org):
+**PHP 8.3 + PHP-FPM**
 
 ```bash
-curl -fsSLo /tmp/ivps-composer.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/composer.sh && sudo COMPOSER_CHANNEL=stable bash /tmp/ivps-composer.sh
+bash -c 'set -Eeuo pipefail; . /etc/os-release; [[ "$ID" == ubuntu ]] || { echo "Ubuntu required" >&2; exit 2; }; root(){ if [[ $(id -u) == 0 ]]; then "$@"; else sudo "$@"; fi; }; if ! command -v curl >/dev/null || [[ ! -s /etc/ssl/certs/ca-certificates.crt ]]; then root apt-get -o Acquire::Retries=3 update --error-on=any; root apt-get -o DPkg::Lock::Timeout=60 --no-remove install -y --no-install-recommends curl ca-certificates; fi; d=$(mktemp -d); cleanup(){ rm -rf -- "$d"; }; trap cleanup EXIT; curl --proto "=https" --proto-redir "=https" --tlsv1.2 -fsSL --retry 3 --connect-timeout 12 --max-time 60 https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/bootstrap.sh -o "$d/ivps.sh"; (cd "$d"; printf "%s  ivps.sh\n" 4d8de9a422f67c2dac2d8450e0066d913d72429ac1a1142646e602be14b6ea1a | sha256sum --strict -c -); root bash "$d/ivps.sh" "$1"' -- php83
 ```
 
-برای LTS مقدار `COMPOSER_CHANNEL=lts` و برای نسخه دقیق `COMPOSER_VERSION=2.11.3` را تنظیم کنید. نیازمند PHP CLI است؛ [آموزش کامل Composer](docs/fa/installation.md#composer--میرور-فایل-اجرایی-اصلی-بدون-وابستگی-به-سایت-composer-روی-vps).
-
-**Nginx** از مخزن امضاشده Ubuntu (بدون Mirror اضافه):
+**PHP 8.4 + PHP-FPM**
 
 ```bash
-curl -fsSLo /tmp/ivps-system.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/system.sh && sudo bash /tmp/ivps-system.sh nginx
+bash -c 'set -Eeuo pipefail; . /etc/os-release; [[ "$ID" == ubuntu ]] || { echo "Ubuntu required" >&2; exit 2; }; root(){ if [[ $(id -u) == 0 ]]; then "$@"; else sudo "$@"; fi; }; if ! command -v curl >/dev/null || [[ ! -s /etc/ssl/certs/ca-certificates.crt ]]; then root apt-get -o Acquire::Retries=3 update --error-on=any; root apt-get -o DPkg::Lock::Timeout=60 --no-remove install -y --no-install-recommends curl ca-certificates; fi; d=$(mktemp -d); cleanup(){ rm -rf -- "$d"; }; trap cleanup EXIT; curl --proto "=https" --proto-redir "=https" --tlsv1.2 -fsSL --retry 3 --connect-timeout 12 --max-time 60 https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/bootstrap.sh -o "$d/ivps.sh"; (cd "$d"; printf "%s  ivps.sh\n" 4d8de9a422f67c2dac2d8450e0066d913d72429ac1a1142646e602be14b6ea1a | sha256sum --strict -c -); root bash "$d/ivps.sh" "$1"' -- php84
 ```
 
-برای **MySQL**، **PostgreSQL**، **Redis**، **Git** یا **Certbot** آخر دستور `nginx` را با `mysql`، `postgresql`، `redis`، `git` یا `certbot` عوض کنید.
-
-**تست تشخیصی بدون تغییر سرور:**
+**PHP 8.5 + PHP-FPM**
 
 ```bash
-curl -fsSLo /tmp/ivps-doctor.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/doctor.sh && bash /tmp/ivps-doctor.sh
+bash -c 'set -Eeuo pipefail; . /etc/os-release; [[ "$ID" == ubuntu ]] || { echo "Ubuntu required" >&2; exit 2; }; root(){ if [[ $(id -u) == 0 ]]; then "$@"; else sudo "$@"; fi; }; if ! command -v curl >/dev/null || [[ ! -s /etc/ssl/certs/ca-certificates.crt ]]; then root apt-get -o Acquire::Retries=3 update --error-on=any; root apt-get -o DPkg::Lock::Timeout=60 --no-remove install -y --no-install-recommends curl ca-certificates; fi; d=$(mktemp -d); cleanup(){ rm -rf -- "$d"; }; trap cleanup EXIT; curl --proto "=https" --proto-redir "=https" --tlsv1.2 -fsSL --retry 3 --connect-timeout 12 --max-time 60 https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/bootstrap.sh -o "$d/ivps.sh"; (cd "$d"; printf "%s  ivps.sh\n" 4d8de9a422f67c2dac2d8450e0066d913d72429ac1a1142646e602be14b6ea1a | sha256sum --strict -c -); root bash "$d/ivps.sh" "$1"' -- php85
 ```
 
-**مهم:** دستورات تک‌خطی کد دانلودشده را با `sudo` اجرا می‌کنند. در سرور اصلی ابتدا [کد اسکریپت](scripts/install/docker.sh) را بازبینی کنید و ترجیحاً از نسخه ثابت Commit استفاده کنید. برای اولین آزمایش VirtualBox یا VPS آزمایشی مناسب است.
+**Composer Stable**
 
-[آموزش کامل نصب فارسی](docs/fa/installation.md) · [نصب آفلاین فارسی](docs/fa/offline.md)
-
-### وضعیت پشتیبانی
-
-| نرم‌افزار | دسته | روش دریافت | وضعیت |
-| --- | --- | --- | --- |
-| Docker Engine, CLI, containerd, Buildx, Compose | `docker` | بسته‌های رسمی امضاشده → GitHub Releases | **Beta — نیازمند تست VPS** |
-| PHP 8.3 / 8.4 / 8.5 و افزونه‌های Laravel | `php` | سورس رسمی `php.net` + امضای مدیر انتشار → GitHub Releases → کامپایل روی VPS | **Beta — نیازمند تست VPS** |
-| Nginx | `nginx` | مخزن Ubuntu | اسکریپت آماده، بدون Mirror اختصاصی |
-| MySQL | `mysql` | مخزن Ubuntu | اسکریپت آماده، بدون Mirror اختصاصی |
-| PostgreSQL | `postgresql` | مخزن Ubuntu | اسکریپت آماده، بدون Mirror اختصاصی |
-| Redis | `redis` | مخزن Ubuntu | اسکریپت آماده، بدون Mirror اختصاصی |
-| Git و Certbot | `git`, `certbot` | مخزن Ubuntu | اسکریپت آماده |
-| Composer Stable / LTS | `composer` | `getcomposer.org` PHAR + SHA-256 رسمی + attestation → GitHub Releases | **Beta — نیازمند تست VPS** |
-| Chrome for Testing | `chrome` | [ریپازیتوری مستقل](https://github.com/mohammadhejazirad/install-google-chrome-server) | مستقل |
-| Node.js, MongoDB, GitHub CLI, Caddy | `nodejs`, `mongodb`, `github-cli`, `caddy` | منابع رسمی در `catalog/` | **برنامه‌ریزی؛ نصب Mirror فعال نیست** |
-
-نرم‌افزارهای `planned` عمداً با دستور نصب نامعتبر نمایش داده نمی‌شوند. هر کدام پس از تأیید امضای منبع، وابستگی‌ها، مجوز بازتوزیع و تست نسخه Ubuntu به چرخه انتشار اضافه می‌شوند.
-
-### انتشار و به‌روزرسانی هفتگی
-
-- **GitHub Actions → Sync Docker Packages**: چهارشنبه‌ها، 04:17 UTC؛ با `Run workflow` اجرای دستی دارد.
-- **GitHub Actions → Mirror verified Composer PHAR**: چهارشنبه‌ها، 05:19 UTC؛ Stable و LTS، همراه اجرای دستی و بررسی مجدد SHA-256 و attestation.
-- **GitHub Actions → Mirror official PHP.net source**: چهارشنبه‌ها، 04:41 UTC برای PHP 8.3 و 8.4 و 8.5؛ اجرای دستی نیز دارد.
-- `force_verify=true` فایل‌های Release موجود را مجدداً دانلود و با Manifest بررسی می‌کند؛ فایل‌های منتشرشده بی‌دلیل جایگزین نمی‌شوند.
-- Docker با فایل‌های `.deb` منتشر می‌شود. انتشارهای جدید PHP با برچسب `php-src-*` شامل فایل سورس اصلی `.tar.xz`، امضای GPG، کلید عمومی امضاکننده، `SHA256SUMS` و `manifest.json` هستند. انتشارهای قدیمی PHP مبتنی بر Sury فقط برای سابقه باقی می‌مانند و نصب‌کننده جدید آن‌ها را استفاده نمی‌کند.
-- اگر مخزن Ubuntu معمولی سرور در دسترس نباشد، Dependencyهای سیستم‌عامل نیز ممکن است نصب نشوند.
-
-### ساختار پروژه
-
-```text
-iran-vps-packages/
-├── .github/workflows/       # Weekly, manual sync and CI
-├── catalog/                 # Products, status, verified upstream URLs
-├── scripts/sync/            # Download from verified vendor upstream
-├── scripts/install/         # Copy/paste VPS installers
-├── scripts/doctor.sh        # Read-only diagnostic
-├── docs/fa/                 # مستندات فارسی
-├── docs/en/                 # English documentation
-├── tests/                   # Safety and structure checks
-├── README.md
-└── SECURITY.md
+```bash
+bash -c 'set -Eeuo pipefail; . /etc/os-release; [[ "$ID" == ubuntu ]] || { echo "Ubuntu required" >&2; exit 2; }; root(){ if [[ $(id -u) == 0 ]]; then "$@"; else sudo "$@"; fi; }; if ! command -v curl >/dev/null || [[ ! -s /etc/ssl/certs/ca-certificates.crt ]]; then root apt-get -o Acquire::Retries=3 update --error-on=any; root apt-get -o DPkg::Lock::Timeout=60 --no-remove install -y --no-install-recommends curl ca-certificates; fi; d=$(mktemp -d); cleanup(){ rm -rf -- "$d"; }; trap cleanup EXIT; curl --proto "=https" --proto-redir "=https" --tlsv1.2 -fsSL --retry 3 --connect-timeout 12 --max-time 60 https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/bootstrap.sh -o "$d/ivps.sh"; (cd "$d"; printf "%s  ivps.sh\n" 4d8de9a422f67c2dac2d8450e0066d913d72429ac1a1142646e602be14b6ea1a | sha256sum --strict -c -); root bash "$d/ivps.sh" "$1"' -- composer
 ```
 
-### امنیت و محدودیت‌ها
+**Composer 2.2 LTS**
 
-هیچ کلید خصوصی، توکن، فایل `.env` یا باینری حجیمی داخل Git نگهداری نمی‌شود. Workflowها حداقل دسترسی لازم (`contents: write` فقط برای Release publisher) دارند. منبع Docker با fingerprint مشخص و امضای APT کنترل می‌شود. فایل‌های PHP فقط از PHP.net دریافت می‌شوند و SHA-256 رسمی و امضای GPG مدیر انتشار با fingerprint مشخص بررسی می‌شوند. SHA-256 در Release **به‌تنهایی** اثبات اصالت ناشر نیست. تغییر `trusted=yes` یا غیرفعال‌کردن TLS/GPG ممنوع است.
+```bash
+bash -c 'set -Eeuo pipefail; . /etc/os-release; [[ "$ID" == ubuntu ]] || { echo "Ubuntu required" >&2; exit 2; }; root(){ if [[ $(id -u) == 0 ]]; then "$@"; else sudo "$@"; fi; }; if ! command -v curl >/dev/null || [[ ! -s /etc/ssl/certs/ca-certificates.crt ]]; then root apt-get -o Acquire::Retries=3 update --error-on=any; root apt-get -o DPkg::Lock::Timeout=60 --no-remove install -y --no-install-recommends curl ca-certificates; fi; d=$(mktemp -d); cleanup(){ rm -rf -- "$d"; }; trap cleanup EXIT; curl --proto "=https" --proto-redir "=https" --tlsv1.2 -fsSL --retry 3 --connect-timeout 12 --max-time 60 https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/bootstrap.sh -o "$d/ivps.sh"; (cd "$d"; printf "%s  ivps.sh\n" 4d8de9a422f67c2dac2d8450e0066d913d72429ac1a1142646e602be14b6ea1a | sha256sum --strict -c -); root bash "$d/ivps.sh" "$1"' -- composer-lts
+```
 
-فایل‌های Releases به Redirect و CDNهای GitHub وابسته‌اند. اگر روی VPS ایران بسته‌ها دریافت نشدند، باید از سیستم قابل‌دسترسی دیگری دانلود و با هش تطبیق داده شوند. این پروژه راه عبور از محدودیت شبکه را تضمین نمی‌کند. نرم‌افزارها مجوز مستقل خود را دارند و هرگونه بازتوزیع باید با مجوزهای آن‌ها سازگار باشد.
+**Nginx**
+
+```bash
+bash -c 'set -Eeuo pipefail; . /etc/os-release; [[ "$ID" == ubuntu ]] || { echo "Ubuntu required" >&2; exit 2; }; root(){ if [[ $(id -u) == 0 ]]; then "$@"; else sudo "$@"; fi; }; if ! command -v curl >/dev/null || [[ ! -s /etc/ssl/certs/ca-certificates.crt ]]; then root apt-get -o Acquire::Retries=3 update --error-on=any; root apt-get -o DPkg::Lock::Timeout=60 --no-remove install -y --no-install-recommends curl ca-certificates; fi; d=$(mktemp -d); cleanup(){ rm -rf -- "$d"; }; trap cleanup EXIT; curl --proto "=https" --proto-redir "=https" --tlsv1.2 -fsSL --retry 3 --connect-timeout 12 --max-time 60 https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/bootstrap.sh -o "$d/ivps.sh"; (cd "$d"; printf "%s  ivps.sh\n" 4d8de9a422f67c2dac2d8450e0066d913d72429ac1a1142646e602be14b6ea1a | sha256sum --strict -c -); root bash "$d/ivps.sh" "$1"' -- nginx
+```
+<!-- END FA QUICK COMMANDS -->
+
+**MySQL، PostgreSQL، Redis، Git و Certbot:** همان دستور Nginx را کپی کن و فقط آخرین واژه، یعنی `nginx`، را به‌ترتیب با `mysql`، `postgresql`، `redis`، `git` یا `certbot` عوض کن. این‌ها از APT نصب می‌شوند؛ اسکریپت نسخهٔ MySQL را ثابت نمی‌کند، پورت فایروال باز نمی‌کند و برای Certbot گواهی نمی‌گیرد. بستهٔ توزیع ممکن است سرویس خودش را راه‌اندازی کند؛ پس پیش از عمومی کردن سرور، bind، احراز هویت و فایروال را بررسی کن.
+
+### کدام نصب‌کننده را انتخاب کنم؟
+
+| بسته | سیستم هدف | آنچه نصب می‌شود |
+| --- | --- | --- |
+| Docker | Ubuntu 24.04 amd64 | Engine، CLI، containerd، Compose و Buildx از Release؛ ایمیج‌ها جدا هستند |
+| PHP 8.3 / 8.4 / 8.5 | Ubuntu 24.04 amd64 | PHP و FPM از سورس رسمی امضاشده؛ کامپایل روی VPS، بدون تغییر `/usr/bin/php` |
+| Composer Stable / LTS | Ubuntu 24.04 | PHAR اصلی؛ در نبود PHP CLI، نسخهٔ CLI توزیع را نصب می‌کند؛ برای PHPهای جدید معمولاً Stable مناسب است |
+| Nginx، MySQL، PostgreSQL، Redis، Git و Certbot | Ubuntu 22.04 / 24.04 / 26.04 | نسخهٔ موجود در APT عادی سرور، بدون میرور اختصاصی |
+| Chrome for Testing | پروژهٔ مستقل | [راهنمای مخزن Chrome](https://github.com/mohammadhejazirad/install-google-chrome-server) |
+| Node.js، MongoDB، Caddy و GitHub CLI | برنامه‌ریزی‌شده | هنوز دستور نصب میرور ندارند |
+
+### بعد از نصب چه کار کنم؟
+
+- **Docker:** `sudo docker version`، `sudo docker compose version` و `sudo docker buildx version` را اجرا کن. اگر APT می‌خواهد بسته‌ای مثل Docker نصب‌شدهٔ قبلی را حذف کند، ابزار متوقف می‌شود؛ پیش از تغییر سرویس، از داده‌ها بکاپ بگیر و علت تعارض را بررسی کن.
+- **PHP 8.4:** با `/opt/iran-vps/php/8.4/current/bin/php -v` و `systemctl status ivps-php84 --no-pager` بررسی کن. سوکت Nginx: `/run/ivps-php84/fpm.sock`. برای ۸٫۳ و ۸٫۵ به‌ترتیب عدد را به 83 و 85 تغییر بده. اگر همان نسخهٔ سالم فعال باشد، تکرار دستور آن را از نو کامپایل یا FPM را restart نمی‌کند. ارتقای واقعی FPM ممکن است وقفهٔ کوتاه داشته باشد؛ ابتدا روی آزمایشی انجامش بده.
+- **Composer:** `composer --version` را بررسی کن. برای اینکه CLI دقیقاً با PHP یکی از سایت‌ها یکسان باشد، می‌توانی بدون تغییر PHP سیستم اجرا کنی: `/opt/iran-vps/php/8.4/current/bin/php /opt/iran-vps/composer/current/composer.phar --version`. برای پروژه، Composer را با کاربر عادی اجرا کن. فایل PHAR با وابستگی‌های پروژه فرق دارد و نصب آن Packagist را میرور نمی‌کند.
+
+### اگر نصب متوقف شد
+
+- **خطای APT / DNS / کلید:** سلامت DNS، ساعت و مخازن Ubuntu را بررسی کن. ابزار مخزن خراب را حذف نمی‌کند و بررسی امضا را خاموش نمی‌کند.
+- **خطای GitHub یا timeout دانلود:** دسترسی صفحهٔ GitHub کافی نیست؛ باید فایل واقعی Release از CDN دریافت شود. اگر مسیر مشکل دارد، بسته را روی ماشین دیگری بگیر و طبق [راهنمای فایل محلی](docs/fa/offline.md) منتقل کن. حتی در حالت محلی، پکیج‌های پایهٔ Ubuntu ممکن است به APT نیاز داشته باشند.
+- **خطای checksum:** فایل اجرا یا نصب نمی‌شود. دستور را دوباره از همین README بردار؛ اگر خطا پابرجاست، فایل را نصب نکن. روی VPS اصلی بهتر است از Commit بازبینی‌شده و هش معتبرِ مستقل هم استفاده کنی.
+- **خطای شروع PHP-FPM:** خروجی `journalctl -u ivps-php84 -n 60 --no-pager` را ببین. ابزار در خطاهای مرحلهٔ فعال‌سازی مسیر قبلی را برمی‌گرداند و اگر برگشت تأیید نشود آن را صریح گزارش می‌کند. مسیرهای داده یا فایل‌های تنظیمات پروژه را پاک نکن.
+
+[آموزش کامل فارسی: پیش‌نیاز، نسخهٔ دقیق، نصب و عیب‌یابی](docs/fa/installation.md)
+
+### انتشار و منشأ بسته‌ها
+
+GitHub Actions هفته‌ای یک بار Docker، PHP و Composer را با منبع رسمی مقایسه و منتشر می‌کند؛ اجرای دستی هم دارد. انتشارهای `php-src-*` سورس PHP.net هستند؛ نسخه‌های قدیمی Sury فقط برای سابقه مانده‌اند و این نصب‌کننده آن‌ها را انتخاب نمی‌کند. هش کنار فایل برای تشخیص خرابی مفید است اما خودش امضای مستقل ناشر نیست. کد این پروژه MIT است؛ مجوز فایل‌های بازتوزیع‌شده جداست. سبز بودن CI جای آزمایش نصب و بازیابی روی VPS ایران را نمی‌گیرد.
 
 ## English
 
-**Iran VPS Packages** is a small, auditable, selective repository for software that is difficult to download from upstream vendor channels on some Iranian Linux VPS networks. It is *not* an Ubuntu package mirror and does not replace APT's trust model.
+Selective, beta mirror for restricted Ubuntu VPSs, not a full APT mirror. PHP/Docker target Ubuntu 24.04 amd64, Composer targets Ubuntu 24.04, and system packages come from configured Ubuntu APT sources on 22.04/24.04/26.04. Each command validates the bootstrap and chosen installer before execution and installs only missing prerequisites. Example:
 
-### Quick start — Ubuntu 24.04 amd64
-
-**Prerequisites** from your regular Ubuntu mirror:
-
+<!-- BEGIN EN QUICK COMMANDS -->
 ```bash
-sudo apt-get update && sudo apt-get install -y ca-certificates curl jq coreutils util-linux
+bash -c 'set -Eeuo pipefail; . /etc/os-release; [[ "$ID" == ubuntu ]] || { echo "Ubuntu required" >&2; exit 2; }; root(){ if [[ $(id -u) == 0 ]]; then "$@"; else sudo "$@"; fi; }; if ! command -v curl >/dev/null || [[ ! -s /etc/ssl/certs/ca-certificates.crt ]]; then root apt-get -o Acquire::Retries=3 update --error-on=any; root apt-get -o DPkg::Lock::Timeout=60 --no-remove install -y --no-install-recommends curl ca-certificates; fi; d=$(mktemp -d); cleanup(){ rm -rf -- "$d"; }; trap cleanup EXIT; curl --proto "=https" --proto-redir "=https" --tlsv1.2 -fsSL --retry 3 --connect-timeout 12 --max-time 60 https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/bootstrap.sh -o "$d/ivps.sh"; (cd "$d"; printf "%s  ivps.sh\n" 4d8de9a422f67c2dac2d8450e0066d913d72429ac1a1142646e602be14b6ea1a | sha256sum --strict -c -); root bash "$d/ivps.sh" "$1"' -- docker
 ```
+<!-- END EN QUICK COMMANDS -->
 
-**Docker + Compose + Buildx**, from a versioned, checksum-verified GitHub Release:
-
-```bash
-curl -fsSLo /tmp/ivps-docker.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/docker.sh && sudo bash /tmp/ivps-docker.sh
-```
-
-**Official PHP.net 8.3 / 8.4 / 8.5 source builds with Laravel extensions**, isolated per PHP minor version:
-
-```bash
-curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.4 bash /tmp/ivps-php.sh
-```
-
-**Composer Stable / LTS**, verified official PHAR mirrored to GitHub Releases:
-
-```bash
-curl -fsSLo /tmp/ivps-composer.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/composer.sh && sudo COMPOSER_CHANNEL=stable bash /tmp/ivps-composer.sh
-```
-
-Use `COMPOSER_CHANNEL=lts` for Composer 2.2 LTS. The publisher checks the official upstream SHA-256 and `composer/composer` attestation; the VPS checks the mirrored manifest and checksums. Requires an installed PHP CLI. [Detailed Composer guide](docs/en/installation.md).
-
-**Nginx** from standard Ubuntu repositories (replace `nginx` with `mysql`, `postgresql`, `redis`, `git`, or `certbot` for other distro packages):
-
-```bash
-curl -fsSLo /tmp/ivps-system.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/system.sh && sudo bash /tmp/ivps-system.sh nginx
-```
-
-**Read-only diagnostics**:
-
-```bash
-curl -fsSLo /tmp/ivps-doctor.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/doctor.sh && bash /tmp/ivps-doctor.sh
-```
-
-Read the scripts before running downloaded code as root. Prefer pinning a reviewed Git commit for production systems. Workflows cannot guarantee that GitHub's asset CDN is reachable from your VPS.
-
-[Complete English usage guide](docs/en/installation.md) · [Offline transfer guide](docs/en/offline.md)
-
-### Scope, release policy and current status
-
-Docker and official PHP.net 8.3/8.4/8.5 source builds are **beta mirror-backed installers** for **Ubuntu 24.04 amd64 only**. Docker uses official signed APT metadata. PHP uses official php.net source archives, official API SHA-256 digests, and pinned release-manager GPG keys. PHP versions are compiled on the VPS into separate prefixes and FPM services; they do not change system /usr/bin/php. This is not an independent signature for assets. **Do not assume production certification from successful GitHub Actions alone.**
-
-MySQL, PostgreSQL, Redis and Nginx scripts use standard signed Ubuntu APT sources. Composer Stable/LTS is mirrored as the **unmodified official Composer.org PHAR** after upstream SHA-256 and GitHub attestation verification. Its upstream installer script is not redistributed. Chrome is covered in the [separate project](https://github.com/mohammadhejazirad/install-google-chrome-server). Node.js, MongoDB, Caddy and GitHub CLI are catalogued as *planned* until end-to-end verification and redistribution review are completed.
-
-Maintainers can start weekly or on-demand publishing from **Actions → Sync Docker Packages** and **Sync PHP/Laravel packages**, or use `force_verify=true` to check a previously published immutable-version Release. Every Release provides `.deb` payloads, `manifest.json` and `SHA256SUMS`.
-
-See [SECURITY.md](SECURITY.md) for disclosure, the trust boundary, and hardening. The MIT license governs this repository's own source code, **not mirrored third-party packages**.
+Change only the last token to php83, php84, php85, composer, composer-lts, nginx, mysql, postgresql, redis, git or certbot. See the [installation guide](docs/en/installation.md), [local-bundle guide](docs/en/offline.md), and [trust model](SECURITY.md).

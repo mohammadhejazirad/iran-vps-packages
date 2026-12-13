@@ -3,6 +3,39 @@
 # The upstream PHAR is verified against getcomposer.org SHA-256 and the official
 # composer/composer GitHub attestation *by the publishing workflow*.
 set -Eeuo pipefail
+
+bundle=""
+if (( $# != 0 )); then
+  [[ $# == 2 && "$1" == --from-dir && -d "$2" ]] || {
+    echo 'Usage: installer.sh [--from-dir DIRECTORY]' >&2; exit 2;
+  }
+  bundle="$(cd -- "$2" && pwd -P)"
+fi
+copy_asset() {
+  local name="$1"
+  [[ -f "$bundle/$name" && ! -L "$bundle/$name" ]] || {
+    echo "Missing or nonregular bundle asset: $name" >&2; return 1;
+  }
+  cp -- "$bundle/$name" "$work/$name"
+}
+# Require exactly the expected filenames before sha256sum reads any pathname.
+verify_hash_list() (
+  cd "$work"
+  local actual expected
+  if [[ -n "${IVPS_SHA256SUMS_DIGEST:-}" ]]; then
+    [[ "$IVPS_SHA256SUMS_DIGEST" =~ ^[0-9a-f]{64}$ ]] || exit 1
+    printf '%s  SHA256SUMS\n' "$IVPS_SHA256SUMS_DIGEST" | sha256sum --strict -c -
+  fi
+  actual="$(LC_ALL=C awk '
+    length($1) != 64 || $1 ~ /[^0-9a-f]/ || NF != 2 || $2 !~ /^[A-Za-z0-9.+_:-]+$/ {bad=1}
+    {print $2}
+    END {exit bad}
+  ' SHA256SUMS | LC_ALL=C sort)"
+  expected="$(printf '%s\n' "$@" | LC_ALL=C sort)"
+  [[ "$actual" == "$expected" ]] || { echo 'Unexpected checksum asset set' >&2; exit 1; }
+  sha256sum -c SHA256SUMS --strict
+)
+
 umask 022
 
 REPO='mohammadhejazirad/iran-vps-packages'
@@ -25,7 +58,7 @@ fi
 [[ "$ID" == ubuntu && "$VERSION_CODENAME" == noble ]] || {
   echo "Only Ubuntu Server 24.04 (noble) is supported" >&2; exit 2;
 }
-for cmd in curl jq sha256sum flock awk grep mktemp; do
+for cmd in jq sha256sum flock awk grep mktemp; do
   command -v "$cmd" >/dev/null || { echo "Required tool missing: $cmd" >&2; exit 2; }
 done
 php_bin="${COMPOSER_PHP_BIN:-}"
@@ -69,37 +102,38 @@ api_headers=(-H 'Accept: application/vnd.github+json')
 if [[ -n "${GH_TOKEN:-}" ]]; then
   api_headers+=(-H "Authorization: Bearer $GH_TOKEN")
 fi
-curl --proto '=https' --tlsv1.2 -fsS \
-  --retry 4 --connect-timeout 20 --max-time 120 \
-  "${api_headers[@]}" \
-  "https://api.github.com/repos/$REPO/releases?per_page=100" \
-  -o "$work/releases.json"
-jq -e 'type == "array"' "$work/releases.json" >/dev/null
-
-if [[ -z "$COMPOSER_VERSION" ]]; then
+api="https://api.github.com/repos/$REPO/releases"
+api_get() {
+  curl --proto '=https' --tlsv1.2 -fsS --retry 4 --connect-timeout 20 --max-time 120 \
+    "${api_headers[@]}" "$1"
+}
+if [[ -n "$bundle" ]]; then
+  copy_asset manifest.json
+  bundled_version="$(jq -er '.version | strings' "$work/manifest.json")"
+  [[ -z "$COMPOSER_VERSION" || "$COMPOSER_VERSION" == "$bundled_version" ]] || exit 1
+  COMPOSER_VERSION="$bundled_version"
+elif [[ -z "$COMPOSER_VERSION" ]]; then
+  releases="$(api_get "$api?per_page=100")"
   COMPOSER_VERSION="$(jq -er --arg channel "$COMPOSER_CHANNEL" '
-    [ .[] | select(.draft == false and .prerelease == false)
+    [.[] | select(.draft == false and .prerelease == false)
       | .tag_name | select(test("^composer-" + $channel + "-2[.][0-9]+[.][0-9]+$"))
-      | sub("^composer-" + $channel + "-"; "")
-      | split(".") | map(tonumber) ]
+      | sub("^composer-" + $channel + "-"; "") | split(".") | map(tonumber)]
     | sort | last | if . == null then empty else join(".") end
-  ' "$work/releases.json")" || {
-    echo "No published Composer $COMPOSER_CHANNEL PHAR release found" >&2; exit 1;
-  }
+  ' <<<"$releases")" || { echo "No published Composer $COMPOSER_CHANNEL PHAR release found" >&2; exit 1; }
 fi
+[[ "$COMPOSER_VERSION" =~ ^2\.[0-9]+\.[0-9]+$ ]] || exit 1
+[[ "$COMPOSER_CHANNEL" != lts || "$COMPOSER_VERSION" =~ ^2\.2\.[0-9]+$ ]] || exit 1
 tag="composer-$COMPOSER_CHANNEL-$COMPOSER_VERSION"
-release="$(jq -cer --arg tag "$tag" '
-  [.[] | select(.tag_name == $tag and .draft == false and .prerelease == false)]
-  | if length == 1 then .[0] else empty end' "$work/releases.json")" || {
-  echo "Requested Composer mirror Release is unavailable: $tag" >&2; exit 1;
-}
-jq -e '[.assets[] | .name] |
-  (sort == ["SHA256SUMS","UPSTREAM-SHA256SUM","composer.phar","composer.phar.asc","manifest.json"])' \
-  <<<"$release" >/dev/null || {
-  echo "Incomplete or unexpected Composer release asset set" >&2; exit 1;
-}
+if [[ -z "$bundle" ]]; then
+  release="$(api_get "$api/tags/$tag")"
+  jq -e --arg tag "$tag" '
+    .tag_name==$tag and .draft==false and .prerelease==false
+    and ([.assets[].name]|sort == ["SHA256SUMS","UPSTREAM-SHA256SUM","composer.phar","composer.phar.asc","manifest.json"])
+  ' <<<"$release" >/dev/null || { echo "Incomplete or unexpected Composer release asset set" >&2; exit 1; }
+fi
 asset_download() {
   local asset="$1" url
+  if [[ -n "$bundle" ]]; then copy_asset "$asset"; return; fi
   url="$(jq -er --arg name "$asset" \
     '[.assets[] | select(.name == $name) | .browser_download_url] |
      if length == 1 then .[0] else empty end' <<<"$release")"
@@ -116,10 +150,7 @@ for asset in composer.phar composer.phar.asc UPSTREAM-SHA256SUM SHA256SUMS manif
   asset_download "$asset"
 done
 
-[[ "$(wc -l < "$work/SHA256SUMS")" == 3 ]] || {
-  echo "Unexpected Composer checksum list" >&2; exit 1;
-}
-(cd "$work"; sha256sum -c SHA256SUMS)
+verify_hash_list composer.phar composer.phar.asc UPSTREAM-SHA256SUM
 jq -e --arg channel "$COMPOSER_CHANNEL" --arg version "$COMPOSER_VERSION" \
   --arg tag "$tag" '
     .schema == 1 and .product == "composer"
@@ -186,8 +217,8 @@ launcher="$(mktemp /usr/local/bin/.ivps-composer.XXXXXXXX)"
 cat > "$launcher" <<EOF
 #!/usr/bin/env bash
 # managed-by: iran-vps-packages composer
-exec "$php_bin" "$base/current/composer.phar" "\$@"
 EOF
+printf 'exec %q %q "$@"\n' "$php_bin" "$base/current/composer.phar" >> "$launcher"
 chmod 0755 "$launcher"
 # Switch active release only after its archive has passed every check.
 old=""

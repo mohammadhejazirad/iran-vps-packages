@@ -1,0 +1,33 @@
+name: Check mirror freshness (read-only)
+on:
+  schedule:
+    - cron: '29 6 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/check-freshness.yml
+      - scripts/sync/docker.sh
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Read signed Docker candidates without downloading packages
+        run: |
+          set -Eeuo pipefail
+          sudo OUT_DIR="$RUNNER_TEMP/candidates" CATALOG_ONLY=1 bash scripts/sync/docker.sh |
+            awk '$1 ~ /^(docker-ce|docker-ce-cli|containerd[.]io|docker-buildx-plugin|docker-compose-plugin)$/ && NF==2' > "$RUNNER_TEMP/docker-versions"
+          test "$(wc -l < "$RUNNER_TEMP/docker-versions")" -eq 5
+      - name: Compare mirror tags with upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -Eeuo pipefail
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.draft==false and .prerelease==false)' | jq -s . > "$RUNNER_TEMP/releases.json"
+          python3 scripts/check-freshness.py "$RUNNER_TEMP/releases.json" "$RUNNER_TEMP/docker-versions"

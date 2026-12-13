@@ -131,7 +131,7 @@ class RepositoryTests(unittest.TestCase):
         self.assertIn('managed-by: iran-vps-packages composer', installer)
         self.assertIn('Existing $wrapper is not managed', installer)
         self.assertIn('flock -n 9', installer)
-        self.assertIn(r'"\$@"', installer)
+        self.assertIn('printf \'exec %q %q "$@"', installer)
         self.assertNotIn('getcomposer.org/installer', installer)
         self.assertNotIn('curl -k', installer)
 

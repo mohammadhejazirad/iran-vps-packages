@@ -5,6 +5,10 @@ on:
     paths:
       - .github/workflows/test-php-install.yml
       - scripts/install/php.sh
+  pull_request:
+    paths:
+      - .github/workflows/test-php-install.yml
+      - scripts/install/php.sh
   workflow_run:
     workflows: ["Mirror official PHP.net source (8.3, 8.4, 8.5)"]
     types: [completed]
@@ -16,7 +20,8 @@ permissions:
 
 jobs:
   install-smoke:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.workflow_run.conclusion == 'success' }}
+    name: PHP ${{ matrix.minor }} CLI and live FastCGI
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' || github.event.workflow_run.conclusion == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -26,6 +31,8 @@ jobs:
     steps:
       - name: Checkout reviewed source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
       - name: Prepare smoke-test prerequisites
         run: |
           set -Eeuo pipefail
@@ -51,3 +58,8 @@ jobs:
             grep -Fxi "$ext" "$RUNNER_TEMP/php-modules.txt"
           done
           "$bin" -v
+          "$bin" -r 'exit(function_exists("opcache_get_status") ? 0 : 1);'
+          probe="/opt/iran-vps/php/$PHP_MINOR/current/share/iran-vps/fpm-health.php"
+          response="$(sudo env REQUEST_METHOD=GET SCRIPT_FILENAME="$probe" SCRIPT_NAME=/fpm-health.php \
+              timeout 5 cgi-fcgi -bind -connect "/run/$service/fpm.sock")"
+          grep -Ex "8[.][345][.][0-9]+:opcache" <<<"$response"

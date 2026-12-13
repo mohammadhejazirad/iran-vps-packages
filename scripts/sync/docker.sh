@@ -11,25 +11,40 @@ for cmd in apt-get apt-cache curl gpg dpkg-deb jq sha256sum; do command -v "$cmd
 [[ "$(. /etc/os-release; echo "$ID:$VERSION_CODENAME")" == ubuntu:noble ]] || { echo 'Expected Ubuntu 24.04 (noble)' >&2; exit 2; }
 [[ "$(dpkg --print-architecture)" == amd64 ]] || { echo 'Expected amd64 architecture' >&2; exit 2; }
 
-KEYFILE=/etc/apt/keyrings/docker-iran-vps.asc
-LISTFILE=/etc/apt/sources.list.d/docker-iran-vps.list
-mkdir -p /etc/apt/keyrings "$OUT_DIR"
+# Isolate APT lists and candidate resolution from preconfigured runner sources.
+apt_state="$(mktemp -d)"
+trap 'rm -rf -- "$apt_state"' EXIT
+chmod 0755 "$apt_state"
+KEYFILE="$apt_state/docker.asc"
+LISTFILE="$apt_state/docker.list"
+mkdir -p "$apt_state/lists" "$OUT_DIR"
 curl --proto '=https' --tlsv1.2 -fSL --retry 4 --connect-timeout 15 --max-time 120 https://download.docker.com/linux/ubuntu/gpg -o "$KEYFILE"
-fingerprint="$(gpg --show-keys --with-colons "$KEYFILE" | awk -F: '$1=="fpr" {print $10;exit}')"
+key_info="$(gpg --batch --show-keys --with-colons "$KEYFILE")"
+[[ "$(awk -F: '$1=="pub"{n++} END{print n+0}' <<<"$key_info")" == 1 ]] || exit 1
+fingerprint="$(awk -F: '$1=="fpr" && !seen++{print $10}' <<<"$key_info")"
 [[ "$fingerprint" == 9DC858229FC7DD38854AE2D88D81803C0EBFCD88 ]] || { echo 'Unexpected Docker signing key fingerprint' >&2; exit 1; }
 chmod 0644 "$KEYFILE"
 printf 'deb [arch=amd64 signed-by=%s] https://download.docker.com/linux/ubuntu noble stable\n' "$KEYFILE" > "$LISTFILE"
-apt-get update -qq
+apt_options=(-o "Dir::Etc::sourcelist=$LISTFILE" -o 'Dir::Etc::sourceparts=-'
+  -o "Dir::State::lists=$apt_state/lists" -o 'Dir::State::status=/dev/null'
+  -o 'Acquire::Retries=3')
+export LC_ALL=C
+apt-get "${apt_options[@]}" update --error-on=any -qq
 packages=(docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin)
-version="$(apt-cache policy docker-ce | awk '/Candidate:/ {print $2; exit}')"
+version="$(apt-cache "${apt_options[@]}" policy docker-ce | awk '/Candidate:/ {print $2; exit}')"
 [[ -n "$version" && "$version" != '(none)' ]] || { echo 'No Docker Engine candidate' >&2; exit 1; }
 # Download packages individually using APT's official package metadata and hash checks.
 cd "$OUT_DIR"
 for pkg in "${packages[@]}"; do
-  candidate="$(apt-cache policy "$pkg" | awk '/Candidate:/ {print $2; exit}')"
+  candidate="$(apt-cache "${apt_options[@]}" policy "$pkg" | awk '/Candidate:/ {print $2; exit}')"
   [[ -n "$candidate" && "$candidate" != '(none)' ]] || { echo "Missing package candidate: $pkg" >&2; exit 1; }
-  apt-get download "$pkg"
+  if [[ "${CATALOG_ONLY:-0}" == 1 ]]; then
+    printf '%s\t%s\n' "$pkg" "$candidate"
+    continue
+  fi
+  apt-get "${apt_options[@]}" download "$pkg=$candidate"
 done
+[[ "${CATALOG_ONLY:-0}" != 1 ]] || exit 0
 for pkg in "${packages[@]}"; do
   files=("${pkg}"_*.deb)
   [[ "${#files[@]}" -eq 1 && -f "${files[0]}" ]] || { echo "Expected exactly one package for $pkg" >&2; exit 1; }
