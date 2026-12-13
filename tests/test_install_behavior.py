@@ -84,7 +84,7 @@ class InstallBehavior(unittest.TestCase):
                 (wd / "current").symlink_to(wd / "old")
                 lib = r'''
 root="$1"; work="$root/work"; prefix="$root/new"
-service_dir="$root"; PHP_MINOR=8.4; PHP_VERSION=8.4.28; unit=ivps-php84.service
+service_dir="$root"; socket="$root/fpm.sock"; PHP_MINOR=8.4; PHP_VERSION=8.4.28; unit=ivps-php84.service
 export TEST_MODE="$2"
 systemctl() {
   local current="$(readlink "$root/current")"

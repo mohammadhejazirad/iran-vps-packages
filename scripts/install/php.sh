@@ -189,6 +189,37 @@ primary="$(awk '/^\[GNUPG:\] VALIDSIG / {print $NF;exit}' "$work/signature-statu
 [[ "$primary" == "$signer" ]] || { echo "Unexpected PHP signature signer" >&2; exit 1; }
 echo "Verified upstream PHP $PHP_VERSION source, SHA-256 and release-manager GPG signature."
 
+root="/opt/iran-vps/php/$PHP_MINOR"
+prefix="$root/releases/$PHP_VERSION-r2"
+unit="ivps-php${PHP_MINOR//./}.service"
+socket="${PHP_FPM_SOCKET:-/run/ivps-php${PHP_MINOR//./}/fpm.sock}"
+[[ "$socket" == /* ]] || { echo "PHP_FPM_SOCKET must be an absolute path" >&2; exit 2; }
+probe="$prefix/share/iran-vps/fpm-health.php"
+fpm_ready() {
+  local socket="$1" response i
+  for ((i=0;i<20;i++)); do
+    if [[ -S "$socket" ]] && response="$(
+      REQUEST_METHOD=GET SCRIPT_FILENAME="$probe" SCRIPT_NAME=/fpm-health.php \
+        timeout 2 cgi-fcgi -bind -connect "$socket" 2>/dev/null
+    )" && grep -Fxq "$PHP_VERSION:opcache" <<<"$response"; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+if [[ -e "$prefix" || -L "$prefix" ]]; then
+  if [[ ! -L "$prefix" && -L "$root/current" && "$(readlink "$root/current")" == "$prefix" ]] &&
+     [[ -x "$prefix/bin/php" && -f "$probe" ]] &&
+     command -v cgi-fcgi >/dev/null && systemctl is-active --quiet "$unit" &&
+     [[ "$("$prefix/bin/php" "$probe")" == "$PHP_VERSION:opcache" ]] && fpm_ready "$socket"; then
+    echo "PHP $PHP_VERSION with OPcache is already active. No rebuild or restart was needed."
+    exit 0
+  fi
+  echo "PHP target exists but is not the verified active release: $prefix. Refusing to overwrite." >&2
+  exit 1
+fi
+
 # All installed PHP interpreter code is compiled from php.net sources.
 # Build toolchain and third-party *library dependencies* come from configured
 # Ubuntu OS repositories; no Sury PHP package or nonofficial PHP mirror is used.
@@ -208,11 +239,6 @@ if grep -q '^Remv ' "$work/apt-plan.txt"; then
 fi
 apt-get --no-remove install -y --no-install-recommends "${deps[@]}"
 
-root="/opt/iran-vps/php/$PHP_MINOR"
-prefix="$root/releases/$PHP_VERSION-r2"
-[[ ! -e "$prefix" && ! -L "$prefix" ]] || {
-  echo "PHP $PHP_VERSION target already exists; refusing to overwrite: $prefix" >&2; exit 1;
-}
 mkdir -p "$root/releases"
 new_install="$prefix"
 mkdir -p "$work/source"
@@ -257,7 +283,6 @@ fi
 
 # Probe with the same ini and modules before changing the active release. The
 # helper throws away all request data and contains no application or secrets.
-probe="$prefix/share/iran-vps/fpm-health.php"
 install -d -m 0755 "$prefix/share/iran-vps"
 cat > "$probe" <<'PROBE'
 <?php
@@ -266,19 +291,6 @@ echo PHP_VERSION, ':', function_exists('opcache_get_status') ? 'opcache' : 'miss
 PROBE
 [[ "$("$prefix/bin/php" "$probe")" == "$PHP_VERSION:opcache" ]] || {
   echo "Exact PHP version or OPcache failed its CLI check" >&2; exit 1;
-}
-fpm_ready() {
-  local socket="$1" response i
-  for ((i=0;i<20;i++)); do
-    if [[ -S "$socket" ]] && response="$(
-      REQUEST_METHOD=GET SCRIPT_FILENAME="$probe" SCRIPT_NAME=/fpm-health.php \
-        timeout 2 cgi-fcgi -bind -connect "$socket" 2>/dev/null
-    )" && grep -Fxq "$PHP_VERSION:opcache" <<<"$response"; then
-      return 0
-    fi
-    sleep 1
-  done
-  return 1
 }
 cat > "$work/preflight.conf" <<FPM
 [global]
@@ -304,7 +316,6 @@ candidate_pid=""
 
 # Never change the OS php alternative. Keep all minor branches side-by-side.
 # Service listens on a private, version-specific Unix socket (no public port).
-unit="ivps-php${PHP_MINOR//./}.service"
 service_dir="/etc/iran-vps/php/$PHP_MINOR"
 if [[ ! -e "$service_dir/fpm.conf" ]]; then
   cat > "$service_dir/fpm.conf" <<FPM
@@ -352,8 +363,6 @@ fi
 previous=""
 [[ ! -L "$root/current" ]] || previous="$(readlink "$root/current")"
 temp_link="$root/.current.$$.tmp"
-socket="${PHP_FPM_SOCKET:-/run/ivps-php${PHP_MINOR//./}/fpm.sock}"
-[[ "$socket" == /* ]] || { echo "PHP_FPM_SOCKET must be an absolute path" >&2; exit 2; }
 # Check the actual service config before the cutover. Custom pools may set
 # PHP_FPM_SOCKET to the documented test socket for this minor.
 "$prefix/sbin/php-fpm" --test --fpm-config "$service_dir/fpm.conf"

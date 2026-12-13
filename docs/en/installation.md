@@ -1,5 +1,7 @@
 # VPS installation and operations (English)
 
+See the [README quick start](../../README.md#english) for the autonomous one-command installer. Examples below that use a reviewed IVPS_REF are for advanced/manual installation. The local bundle bootstrap accepts the same supported target names without accessing GitHub.
+
 > Preview release: test on a disposable Ubuntu 24.04 amd64 VM before using production hosts. Back up the system.
 
 Before running the installer examples, set IVPS_REF to a full reviewed commit SHA.
