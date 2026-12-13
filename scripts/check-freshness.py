@@ -1,5 +1,6 @@
 """Read-only comparison of current upstream metadata and published assets."""
 import json
+import os
 import re
 import sys
 import urllib.request
@@ -61,4 +62,8 @@ for channel, version in (("stable", stable), ("lts", lts)):
         print("Composer 2.2 LTS is absent from the upstream feed; check its current support policy.")
 
 if missing:
-    raise SystemExit("Upstream artifacts not yet mirrored:\n" + "\n".join(missing))
+    message = "Upstream artifacts not yet mirrored: " + "; ".join(missing)
+    if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
+        print(f"::warning::{message}")
+    else:
+        raise SystemExit(message)
