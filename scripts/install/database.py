@@ -233,6 +233,9 @@ def select_packages(p, rows):
         if version in choices[name] and choices[name][version] != r:
             raise ValueError(f"Ambiguous {name} {version} in signed index")
         choices[name][version] = r
+    missing = [name for name, candidates in choices.items() if not candidates]
+    if missing:
+        raise ValueError(f"No compatible package candidates in the signed index: {', '.join(missing)}")
     shared = set.intersection(*(set(choices[name]) for name in p.same_major))
     if not shared:
         raise ValueError("No matching complete engine version from official signed index")
@@ -332,9 +335,13 @@ def build(p, directory):
     source_path = index_path(hashes, f"{p.component}/source/Sources")
     download(f"{p.base}/dists/{p.suite}/{source_path}", directory / "Sources.index", expected=hashes[source_path])
     sources = source_matches(index_rows(directory / "Sources.index", source_path, hashes[source_path]), packages)
+    source_map = {}
     for row in sources:
         for path, asset, expected in source_assets(row):
             download(f"{p.base}/{safe_path(path)}", directory / asset, MAX_ASSET, expected)
+            source_map[asset] = {"upstream_path": path, "source": row["Package"],
+                                 "version": row["Version"], "sha256": expected[0]}
+    (directory / "SOURCE-MAP.json").write_text(json.dumps(source_map, indent=2, sort_keys=True) + "\n")
     for row in packages:
         file = directory / package_asset(row)
         download(f"{p.base}/{safe_path(row['Filename'])}", file, MAX_ASSET, expected_deb(row))

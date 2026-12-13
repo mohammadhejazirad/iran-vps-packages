@@ -107,7 +107,7 @@ declare -A installer_sha=(
   [php]=fd379df0ab26f4530bca14264dcd064663f716bf9b90fac6c0b655dee1d8d266
   [composer]=2454ea9f40eb7c67b5fbb45aaca042f006caf90592c9a2ed9fd58fd200bfe6ec
   [system]=4bd5d929b7bd8dc578f66a89491fc3b5133ddb3b706aa74d62c3844eeed991da
-  [database]=712e048b3473de09a5c35e481d6a82182f152cc1d1ec8ff2b893a82e87481e6b
+  [database]=0df788e800f0c1f59af317fb5bc28896c71bab06d218e1ac8f0f3230754c91aa
 # END INSTALLER HASHES
 )
 work="$(mktemp -d)"

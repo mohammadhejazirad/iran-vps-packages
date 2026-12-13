@@ -43,7 +43,7 @@ class DatabaseMirror(unittest.TestCase):
         rows.extend(row(name, "7:8.2.90-1rl1~noble1") for name in p.packages)
         self.assertEqual([r["Version"] for r in db.select_packages(p, rows)],
                          ["6:8.12.10-1rl1~noble1"] * 3)
-        with self.assertRaisesRegex(ValueError, "complete engine"):
+        with self.assertRaisesRegex(ValueError, "compatible package candidates"):
             db.select_packages(p, rows[:1])
 
     def test_required_matching_source_exact_package_revision(self):
