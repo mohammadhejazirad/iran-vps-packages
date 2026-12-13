@@ -6,6 +6,10 @@ on:
     paths:
       - .github/workflows/test-composer-install.yml
       - scripts/install/composer.sh
+  pull_request:
+    paths:
+      - .github/workflows/test-composer-install.yml
+      - scripts/install/composer.sh
   workflow_run:
     workflows: ["Mirror verified Composer PHAR (Stable and LTS)"]
     types: [completed]

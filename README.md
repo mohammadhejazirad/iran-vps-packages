@@ -10,22 +10,24 @@
 
 ### راهنمای سریع نصب
 
+در نمونه‌های نصب، مقدار IVPS_REF را روی شناسهٔ کامل Commit بازبینی‌شده بگذار. اگر گیت‌هاب روی VPS در دسترس نیست، [راهنمای بستهٔ محلی](docs/fa/offline.md) را بخوان.
+
 برای **Ubuntu Server 24.04 amd64** ابتدا پیش‌نیازها را با Mirror عادی Ubuntu نصب کنید:
 
 ```bash
-sudo apt-get update && sudo apt-get install -y ca-certificates curl jq coreutils util-linux
+sudo apt-get update && sudo apt-get install -y ca-certificates curl jq coreutils util-linux gnupg
 ```
 
 **Docker Engine + CLI + Compose + Buildx** از Release منتخب GitHub:
 
 ```bash
-curl -fsSLo /tmp/ivps-docker.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/docker.sh && sudo bash /tmp/ivps-docker.sh
+curl -fsSLo /tmp/ivps-docker.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/docker.sh" && sudo bash /tmp/ivps-docker.sh
 ```
 
 **PHP 8.3 / 8.4 / 8.5 + PHP-FPM + افزونه‌های Laravel** از **سورس رسمی PHP.net** (کامپایل مستقل در سرور):
 
 ```bash
-curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.4 bash /tmp/ivps-php.sh
+curl -fsSLo /tmp/ivps-php.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/php.sh" && sudo PHP_MINOR=8.4 bash /tmp/ivps-php.sh
 ```
 
 برای PHP 8.3 یا 8.5 به‌ترتیب مقدار `PHP_MINOR=8.3` یا `PHP_MINOR=8.5` را تنظیم کنید. هر شاخه در مسیر مستقل `/opt/iran-vps/php/8.x/` همراه سرویس FPM مجزا نصب می‌شود؛ `/usr/bin/php` سیستم تغییر نمی‌کند. اسکریپت سورس رسمی امضاشده PHP را از GitHub Releases دریافت، امضا و SHA-256 را بررسی و روی سرور کامپایل می‌کند. **این روش بسته‌های Sury یا بسته‌های PHP از Mirror شخص ثالث را نصب نمی‌کند.** کامپایل و نصب وابستگی‌های Ubuntu زمان‌بر است؛ ابتدا روی VPS آزمایشی تست کنید.
@@ -33,7 +35,7 @@ curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad
 **Composer (Stable / LTS)** از فایل اجرایی اصلی و امضاشده Composer.org، منتشرشده در GitHub Releases (بدون نیاز سرور به getcomposer.org):
 
 ```bash
-curl -fsSLo /tmp/ivps-composer.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/composer.sh && sudo COMPOSER_CHANNEL=stable bash /tmp/ivps-composer.sh
+curl -fsSLo /tmp/ivps-composer.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/composer.sh" && sudo COMPOSER_CHANNEL=stable bash /tmp/ivps-composer.sh
 ```
 
 برای LTS مقدار `COMPOSER_CHANNEL=lts` و برای نسخه دقیق `COMPOSER_VERSION=2.11.3` را تنظیم کنید. نیازمند PHP CLI است؛ [آموزش کامل Composer](docs/fa/installation.md#composer--میرور-فایل-اجرایی-اصلی-بدون-وابستگی-به-سایت-composer-روی-vps).
@@ -41,7 +43,7 @@ curl -fsSLo /tmp/ivps-composer.sh https://raw.githubusercontent.com/mohammadheja
 **Nginx** از مخزن امضاشده Ubuntu (بدون Mirror اضافه):
 
 ```bash
-curl -fsSLo /tmp/ivps-system.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/system.sh && sudo bash /tmp/ivps-system.sh nginx
+curl -fsSLo /tmp/ivps-system.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/system.sh" && sudo bash /tmp/ivps-system.sh nginx
 ```
 
 برای **MySQL**، **PostgreSQL**، **Redis**، **Git** یا **Certbot** آخر دستور `nginx` را با `mysql`، `postgresql`، `redis`، `git` یا `certbot` عوض کنید.
@@ -110,28 +112,30 @@ iran-vps-packages/
 
 ### Quick start — Ubuntu 24.04 amd64
 
+Before using root installer examples, set IVPS_REF to a full commit SHA you have reviewed. For restricted networks, see the [local bundle guide](docs/en/offline.md).
+
 **Prerequisites** from your regular Ubuntu mirror:
 
 ```bash
-sudo apt-get update && sudo apt-get install -y ca-certificates curl jq coreutils util-linux
+sudo apt-get update && sudo apt-get install -y ca-certificates curl jq coreutils util-linux gnupg
 ```
 
 **Docker + Compose + Buildx**, from a versioned, checksum-verified GitHub Release:
 
 ```bash
-curl -fsSLo /tmp/ivps-docker.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/docker.sh && sudo bash /tmp/ivps-docker.sh
+curl -fsSLo /tmp/ivps-docker.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/docker.sh" && sudo bash /tmp/ivps-docker.sh
 ```
 
 **Official PHP.net 8.3 / 8.4 / 8.5 source builds with Laravel extensions**, isolated per PHP minor version:
 
 ```bash
-curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.4 bash /tmp/ivps-php.sh
+curl -fsSLo /tmp/ivps-php.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/php.sh" && sudo PHP_MINOR=8.4 bash /tmp/ivps-php.sh
 ```
 
 **Composer Stable / LTS**, verified official PHAR mirrored to GitHub Releases:
 
 ```bash
-curl -fsSLo /tmp/ivps-composer.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/composer.sh && sudo COMPOSER_CHANNEL=stable bash /tmp/ivps-composer.sh
+curl -fsSLo /tmp/ivps-composer.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/composer.sh" && sudo COMPOSER_CHANNEL=stable bash /tmp/ivps-composer.sh
 ```
 
 Use `COMPOSER_CHANNEL=lts` for Composer 2.2 LTS. The publisher checks the official upstream SHA-256 and `composer/composer` attestation; the VPS checks the mirrored manifest and checksums. Requires an installed PHP CLI. [Detailed Composer guide](docs/en/installation.md).
@@ -139,7 +143,7 @@ Use `COMPOSER_CHANNEL=lts` for Composer 2.2 LTS. The publisher checks the offici
 **Nginx** from standard Ubuntu repositories (replace `nginx` with `mysql`, `postgresql`, `redis`, `git`, or `certbot` for other distro packages):
 
 ```bash
-curl -fsSLo /tmp/ivps-system.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/system.sh && sudo bash /tmp/ivps-system.sh nginx
+curl -fsSLo /tmp/ivps-system.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/system.sh" && sudo bash /tmp/ivps-system.sh nginx
 ```
 
 **Read-only diagnostics**:
@@ -158,6 +162,6 @@ Docker and official PHP.net 8.3/8.4/8.5 source builds are **beta mirror-backed i
 
 MySQL, PostgreSQL, Redis and Nginx scripts use standard signed Ubuntu APT sources. Composer Stable/LTS is mirrored as the **unmodified official Composer.org PHAR** after upstream SHA-256 and GitHub attestation verification. Its upstream installer script is not redistributed. Chrome is covered in the [separate project](https://github.com/mohammadhejazirad/install-google-chrome-server). Node.js, MongoDB, Caddy and GitHub CLI are catalogued as *planned* until end-to-end verification and redistribution review are completed.
 
-Maintainers can start weekly or on-demand publishing from **Actions → Sync Docker Packages** and **Sync PHP/Laravel packages**, or use `force_verify=true` to check a previously published immutable-version Release. Every Release provides `.deb` payloads, `manifest.json` and `SHA256SUMS`.
+Maintainers can start weekly or on-demand publishing from **Actions → Sync Docker Packages** and **Mirror official PHP.net source**, or use `force_verify=true` to check a previously published versioned Release. Each product has its own payload format; current mirror Releases include a manifest and checksum list.
 
 See [SECURITY.md](SECURITY.md) for disclosure, the trust boundary, and hardening. The MIT license governs this repository's own source code, **not mirrored third-party packages**.

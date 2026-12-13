@@ -2,6 +2,8 @@
 
 > Preview release: test on a disposable Ubuntu 24.04 amd64 VM before using production hosts. Back up the system.
 
+Before running the installer examples, set IVPS_REF to a full reviewed commit SHA.
+
 ## Prerequisites
 
 - **Ubuntu Server 24.04 amd64** for release-backed Docker and PHP.
@@ -9,7 +11,7 @@
 - Working normal Ubuntu APT mirrors for base dependencies, sudo, and free disk space.
 
 ```bash
-sudo apt-get update && sudo apt-get install -y ca-certificates curl jq coreutils util-linux
+sudo apt-get update && sudo apt-get install -y ca-certificates curl jq coreutils util-linux gnupg
 ```
 
 ## Docker Engine, Compose, Buildx
@@ -17,7 +19,7 @@ sudo apt-get update && sudo apt-get install -y ca-certificates curl jq coreutils
 [Inspect the script](../../scripts/install/docker.sh), or paste into a disposable VPS:
 
 ```bash
-curl -fsSLo /tmp/ivps-docker.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/docker.sh && sudo bash /tmp/ivps-docker.sh
+curl -fsSLo /tmp/ivps-docker.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/docker.sh" && sudo bash /tmp/ivps-docker.sh
 ```
 
 The installer finds the newest published version-tagged Docker release, downloads exactly five `.deb` packages, checks SHA-256, architecture and package metadata, simulates the APT change, and stops if APT plans to remove installed packages. Existing conflicting Docker packages are **not removed automatically**.
@@ -38,7 +40,7 @@ The publisher fetches unmodified PHP source archives and official release-manage
 **Supported target:** Ubuntu 24.04 amd64 and systemd. PHP is compiled **on the VPS**. The compiler and library development packages come from configured Ubuntu OS repositories. Allow several GB of disk space and adequate RAM/swap.
 
 ```bash
-curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.3 bash /tmp/ivps-php.sh
+curl -fsSLo /tmp/ivps-php.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/php.sh" && sudo PHP_MINOR=8.3 bash /tmp/ivps-php.sh
 sudo PHP_MINOR=8.4 bash /tmp/ivps-php.sh
 sudo PHP_MINOR=8.5 bash /tmp/ivps-php.sh
 ```
@@ -56,7 +58,7 @@ Test source builds on disposable VPS instances before production. Successful pub
 ## Standard Ubuntu repository packages
 
 ```bash
-curl -fsSLo /tmp/ivps-system.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/system.sh && sudo bash /tmp/ivps-system.sh nginx
+curl -fsSLo /tmp/ivps-system.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/system.sh" && sudo bash /tmp/ivps-system.sh nginx
 ```
 
 Allowed package profiles: `nginx`, `mysql`, `postgresql`, `redis`, `git`, and `certbot`. No firewall rule or network exposure is added; configure authentication and binding before exposing a service.
@@ -70,13 +72,13 @@ Prerequisites: Ubuntu 24.04, PHP CLI, `curl`, `jq`, and network access to the Gi
 **Latest Composer Stable:**
 
 ```bash
-curl -fsSLo /tmp/ivps-composer.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/composer.sh && sudo COMPOSER_CHANNEL=stable bash /tmp/ivps-composer.sh
+curl -fsSLo /tmp/ivps-composer.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/composer.sh" && sudo COMPOSER_CHANNEL=stable bash /tmp/ivps-composer.sh
 ```
 
 **Composer 2.2 LTS:**
 
 ```bash
-curl -fsSLo /tmp/ivps-composer.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/composer.sh && sudo COMPOSER_CHANNEL=lts bash /tmp/ivps-composer.sh
+curl -fsSLo /tmp/ivps-composer.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/composer.sh" && sudo COMPOSER_CHANNEL=lts bash /tmp/ivps-composer.sh
 ```
 
 **Pin a specific published version and a PHP interpreter:**

@@ -2,6 +2,8 @@
 
 > نسخه آزمایشی: ابتدا روی ماشین مجازی Ubuntu Server 24.04 اجرا کنید. از سرور Production بکاپ داشته باشید.
 
+پیش از اجرای نمونه‌ها، IVPS_REF را روی شناسهٔ کامل Commit بازبینی‌شده بگذار.
+
 ## پیش‌نیاز
 
 - Ubuntu Server **24.04** با معماری **amd64** برای بسته‌های Mirror شده Docker و PHP.
@@ -12,7 +14,7 @@
 نصب پیش‌نیازها از Mirror فعلی Ubuntu:
 
 ```bash
-sudo apt-get update && sudo apt-get install -y ca-certificates curl jq coreutils util-linux
+sudo apt-get update && sudo apt-get install -y ca-certificates curl jq coreutils util-linux gnupg
 ```
 
 ## Docker Engine + Compose + Buildx
@@ -22,13 +24,13 @@ sudo apt-get update && sudo apt-get install -y ca-certificates curl jq coreutils
 نسخه سریع (ابتدا روی سرور آزمایشی اجرا کنید):
 
 ```bash
-curl -fsSLo /tmp/ivps-docker.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/docker.sh && sudo bash /tmp/ivps-docker.sh
+curl -fsSLo /tmp/ivps-docker.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/docker.sh" && sudo bash /tmp/ivps-docker.sh
 ```
 
 نسخه مناسب برای بررسی امنیت قبل از نصب:
 
 ```bash
-curl -fsSLo /tmp/ivps-docker.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/docker.sh
+curl -fsSLo /tmp/ivps-docker.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/docker.sh"
 less /tmp/ivps-docker.sh
 sudo bash /tmp/ivps-docker.sh
 ```
@@ -55,19 +57,19 @@ sudo docker buildx version
 نصب PHP 8.3:
 
 ```bash
-curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.3 bash /tmp/ivps-php.sh
+curl -fsSLo /tmp/ivps-php.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/php.sh" && sudo PHP_MINOR=8.3 bash /tmp/ivps-php.sh
 ```
 
 نصب PHP 8.4:
 
 ```bash
-curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.4 bash /tmp/ivps-php.sh
+curl -fsSLo /tmp/ivps-php.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/php.sh" && sudo PHP_MINOR=8.4 bash /tmp/ivps-php.sh
 ```
 
 نصب PHP 8.5:
 
 ```bash
-curl -fsSLo /tmp/ivps-php.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/php.sh && sudo PHP_MINOR=8.5 bash /tmp/ivps-php.sh
+curl -fsSLo /tmp/ivps-php.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/php.sh" && sudo PHP_MINOR=8.5 bash /tmp/ivps-php.sh
 ```
 
 بعد از نصب مسیرها و سرویس‌ها جدا هستند:
@@ -90,7 +92,7 @@ sudo systemctl status ivps-php85 --no-pager
 این موارد مشکل Mirror اختصاصی ندارند و فقط به Mirror استاندارد Ubuntu نیاز دارند. اسکریپت هیچ پورت یا Rule فایروال باز نمی‌کند.
 
 ```bash
-curl -fsSLo /tmp/ivps-system.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/system.sh && sudo bash /tmp/ivps-system.sh nginx
+curl -fsSLo /tmp/ivps-system.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/system.sh" && sudo bash /tmp/ivps-system.sh nginx
 ```
 
 به‌جای `nginx` یکی از `mysql`، `postgresql`، `redis`، `git` یا `certbot` را وارد کنید. پیش از دسترسی عمومی، پسورد، bind address، authentication و UFW را بررسی کنید.
@@ -104,13 +106,13 @@ curl -fsSLo /tmp/ivps-system.sh https://raw.githubusercontent.com/mohammadhejazi
 **نصب آخرین Composer Stable با یک دستور:**
 
 ```bash
-curl -fsSLo /tmp/ivps-composer.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/composer.sh && sudo COMPOSER_CHANNEL=stable bash /tmp/ivps-composer.sh
+curl -fsSLo /tmp/ivps-composer.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/composer.sh" && sudo COMPOSER_CHANNEL=stable bash /tmp/ivps-composer.sh
 ```
 
 **نصب Composer 2.2 LTS:**
 
 ```bash
-curl -fsSLo /tmp/ivps-composer.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/install/composer.sh && sudo COMPOSER_CHANNEL=lts bash /tmp/ivps-composer.sh
+curl -fsSLo /tmp/ivps-composer.sh "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/${IVPS_REF:?Set IVPS_REF to the full reviewed commit SHA}/scripts/install/composer.sh" && sudo COMPOSER_CHANNEL=lts bash /tmp/ivps-composer.sh
 ```
 
 **انتخاب نسخه دقیق و PHP سفارشی:**

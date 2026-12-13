@@ -2,6 +2,39 @@
 # Compile a VERIFIED official PHP.net source archive from a versioned GitHub
 # snapshot. Keep 8.3, 8.4 and 8.5 isolated; never change /usr/bin/php.
 set -Eeuo pipefail
+
+bundle=""
+if (( $# != 0 )); then
+  [[ $# == 2 && "$1" == --from-dir && -d "$2" ]] || {
+    echo 'Usage: installer.sh [--from-dir DIRECTORY]' >&2; exit 2;
+  }
+  bundle="$(cd -- "$2" && pwd -P)"
+fi
+copy_asset() {
+  local name="$1"
+  [[ -f "$bundle/$name" && ! -L "$bundle/$name" ]] || {
+    echo "Missing or nonregular bundle asset: $name" >&2; return 1;
+  }
+  cp -- "$bundle/$name" "$work/$name"
+}
+# Require exactly the expected filenames before sha256sum reads any pathname.
+verify_hash_list() (
+  cd "$work"
+  local actual expected
+  if [[ -n "${IVPS_SHA256SUMS_DIGEST:-}" ]]; then
+    [[ "$IVPS_SHA256SUMS_DIGEST" =~ ^[0-9a-f]{64}$ ]] || exit 1
+    printf '%s  SHA256SUMS\n' "$IVPS_SHA256SUMS_DIGEST" | sha256sum --strict -c -
+  fi
+  actual="$(LC_ALL=C awk '
+    length($1) != 64 || $1 ~ /[^0-9a-f]/ || NF != 2 || $2 !~ /^[A-Za-z0-9.+_:-]+$/ {bad=1}
+    {print $2}
+    END {exit bad}
+  ' SHA256SUMS | LC_ALL=C sort)"
+  expected="$(printf '%s\n' "$@" | LC_ALL=C sort)"
+  [[ "$actual" == "$expected" ]] || { echo 'Unexpected checksum asset set' >&2; exit 1; }
+  sha256sum -c SHA256SUMS --strict
+)
+
 umask 022
 REPO='mohammadhejazirad/iran-vps-packages'
 PHP_MINOR="${PHP_MINOR:-8.4}"
@@ -17,9 +50,10 @@ PHP_VERSION="${PHP_VERSION:-}"
 [[ "$(dpkg --print-architecture)" == amd64 ]] || {
   echo "Only amd64 is supported" >&2; exit 2;
 }
-for cmd in curl jq gpg sha256sum tar dpkg apt-get flock systemctl; do
+for cmd in jq gpg sha256sum tar dpkg apt-get flock systemctl timeout; do
   command -v "$cmd" >/dev/null || { echo "Missing prerequisite: $cmd" >&2; exit 2; }
 done
+[[ -n "$bundle" ]] || command -v curl >/dev/null || { echo "Missing curl" >&2; exit 2; }
 exec 9>"/var/lock/ivps-official-php-install.lock"
 flock -n 9 || { echo "Another official PHP installation is in progress" >&2; exit 1; }
 
@@ -32,11 +66,42 @@ esac
 work="$(mktemp -d)"
 new_install=""
 committed=0
+rollback_needed=0
+candidate_pid=""
+rollback_ok=1
 cleanup() {
-  status=$?
-  if [[ "$committed" == 0 && -n "$new_install" ]]; then
+  local status=$?
+  trap - EXIT INT TERM
+  set +e
+  if [[ -n "$candidate_pid" ]]; then
+    kill "$candidate_pid" 2>/dev/null
+    wait "$candidate_pid" 2>/dev/null
+  fi
+  if (( rollback_needed && ! committed )); then
+    echo "PHP-FPM activation did not complete; restoring the preceding state" >&2
+    if [[ -n "$previous" ]]; then
+      ln -s -- "$previous" "$root/.rollback.$$.tmp" &&
+        mv -Tf -- "$root/.rollback.$$.tmp" "$root/current" || rollback_ok=0
+    else
+      rm -f -- "$root/current" || rollback_ok=0
+    fi
+    if (( rollback_ok && was_active )); then
+      systemctl restart "$unit" || rollback_ok=0
+      systemctl is-active --quiet "$unit" || rollback_ok=0
+    elif (( rollback_ok )); then
+      systemctl stop "$unit" || rollback_ok=0
+    fi
+    if (( enable_attempted )) && [[ "$enabled_before" == disabled ]]; then
+      systemctl disable "$unit" >/dev/null || rollback_ok=0
+    fi
+    if (( ! rollback_ok )); then
+      echo "Automatic recovery could not be verified; both release directories were retained. Check $unit and $root/current." >&2
+    fi
+    rm -f -- "$temp_link" "$root/.rollback.$$.tmp"
+  fi
+  if (( ! committed && rollback_ok )) && [[ -n "$new_install" ]]; then
     case "$new_install" in
-      /opt/iran-vps/php/8.[345]/releases/8.[345].*) rm -rf -- "$new_install" ;;
+      /opt/iran-vps/php/8.[345]/releases/8.[345].*-r2) rm -rf -- "$new_install" ;;
     esac
   fi
   rm -rf -- "$work"
@@ -46,38 +111,41 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 mkdir -m 0700 "$work/gnupg"
-api="https://api.github.com/repos/$REPO/releases?per_page=100"
-# GitHub Actions shared runner IPs are often rate-limited. Authenticate API
-# metadata requests when GH_TOKEN is present; users on ordinary VPS may use
-# the unauthenticated public API. Never pass this token to asset redirects.
+api="https://api.github.com/repos/$REPO/releases"
 api_headers=()
 if [[ -n "${GH_TOKEN:-}" ]]; then
   api_headers=(-H "Authorization: Bearer $GH_TOKEN")
 fi
-curl --proto '=https' --tlsv1.2 -fSs \
-  --retry 4 --connect-timeout 20 --max-time 120 \
-  "${api_headers[@]}" "$api" -o "$work/releases.json"
-jq -e 'type == "array"' "$work/releases.json" >/dev/null || exit 1
-
-if [[ -z "$PHP_VERSION" ]]; then
-  # API output is versioned and releases with other product families are ignored.
+api_get() {
+  curl --proto '=https' --tlsv1.2 -fSs --retry 4 --connect-timeout 20 --max-time 120 \
+    "${api_headers[@]}" "$1" -o "$work/release.json"
+}
+if [[ -n "$bundle" ]]; then
+  copy_asset manifest.json
+  installed_version="$(jq -er '.version | strings' "$work/manifest.json")"
+  [[ -z "$PHP_VERSION" || "$PHP_VERSION" == "$installed_version" ]] || exit 1
+  PHP_VERSION="$installed_version"
+elif [[ -z "$PHP_VERSION" ]]; then
+  api_get "$api?per_page=100"
   PHP_VERSION="$(jq -er --arg minor "$PHP_MINOR" '
     [.[] | select(.draft == false and .prerelease == false)
-      | .tag_name | select(startswith("php-src-"+$minor+"."))]
-    | map(sub("^php-src-";""))
-    | map(split(".") | map(tonumber))
-    | sort | last | join(".") // empty
-  ' "$work/releases.json")" || { echo "No published official PHP $PHP_MINOR source release" >&2; exit 1; }
+      | .tag_name | select(test("^php-src-8[.][345][.][0-9]+$"))
+      | select(startswith("php-src-"+$minor+".")) | sub("^php-src-";"")
+      | split(".") | map(tonumber)]
+    | sort | last | if . == null then empty else join(".") end
+  ' "$work/release.json")" || { echo "No published official PHP $PHP_MINOR source release" >&2; exit 1; }
 fi
+[[ "$PHP_VERSION" =~ ^8\.(3|4|5)\.[0-9]+$ && "$PHP_VERSION" == "$PHP_MINOR".* ]] || exit 1
 tag="php-src-$PHP_VERSION"
-jq --arg tag "$tag" '[.[] | select(.tag_name==$tag and .draft==false and .prerelease==false)]
-  | if length == 1 then .[0] else empty end' "$work/releases.json" > "$work/release.json"
-jq -e '.tag_name and (.assets|length==5)' "$work/release.json" >/dev/null || {
-  echo "Official PHP source release missing or incomplete" >&2; exit 1;
-}
 file="php-$PHP_VERSION.tar.xz"
+if [[ -z "$bundle" ]]; then
+  api_get "$api/tags/$tag"
+  jq -e --arg tag "$tag" '.tag_name==$tag and .draft==false and .prerelease==false and (.assets|length==5)' \
+    "$work/release.json" >/dev/null
+fi
 download_asset() {
   local name="$1" url
+  if [[ -n "$bundle" ]]; then copy_asset "$name"; return; fi
   url="$(jq -er --arg name "$name" '
     [.assets[] | select(.name == $name) | .browser_download_url]
     | if length == 1 then .[0] else empty end
@@ -91,8 +159,7 @@ download_asset() {
 for name in "$file" "$file.asc" php-release-signer.asc SHA256SUMS manifest.json; do
   download_asset "$name"
 done
-[[ "$(wc -l < "$work/SHA256SUMS")" == 3 ]] || exit 1
-(cd "$work" && sha256sum -c SHA256SUMS)
+verify_hash_list "$file" "$file.asc" php-release-signer.asc
 jq -e --arg tag "$tag" --arg version "$PHP_VERSION" --arg minor "$PHP_MINOR" --arg filename "$file" '
   .schema == 2 and .family == "php" and .distribution == "official-php-net-source"
   and .release_tag == $tag and .version == $version and .minor == $minor
@@ -130,19 +197,19 @@ deps=(
   libxml2-dev libssl-dev libcurl4-openssl-dev libsqlite3-dev
   libonig-dev libzip-dev libicu-dev libpq-dev
   libpng-dev libjpeg-dev libfreetype6-dev libreadline-dev
-  libargon2-dev libsodium-dev
+  libargon2-dev libsodium-dev libfcgi-bin
 )
-export DEBIAN_FRONTEND=noninteractive
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C
 apt-get update
 apt-get -s install -y --no-install-recommends "${deps[@]}" > "$work/apt-plan.txt"
 if grep -q '^Remv ' "$work/apt-plan.txt"; then
   echo "APT would remove an installed package; aborting" >&2
   exit 1
 fi
-apt-get install -y --no-install-recommends "${deps[@]}"
+apt-get --no-remove install -y --no-install-recommends "${deps[@]}"
 
 root="/opt/iran-vps/php/$PHP_MINOR"
-prefix="$root/releases/$PHP_VERSION"
+prefix="$root/releases/$PHP_VERSION-r2"
 [[ ! -e "$prefix" && ! -L "$prefix" ]] || {
   echo "PHP $PHP_VERSION target already exists; refusing to overwrite: $prefix" >&2; exit 1;
 }
@@ -185,8 +252,55 @@ done
 install -d -m 0755 "$prefix/etc/conf.d" /etc/iran-vps/php/"$PHP_MINOR"
 cp php.ini-production "$prefix/etc/php.ini"
 if [[ "$PHP_MINOR" != 8.5 ]]; then
-  printf '\\n; Load official OPcache extension\\nzend_extension=opcache\\n' >> "$prefix/etc/php.ini"
+  printf '\n%s\n' '; Load official OPcache extension' 'zend_extension=opcache' >> "$prefix/etc/php.ini"
 fi
+
+# Probe with the same ini and modules before changing the active release. The
+# helper throws away all request data and contains no application or secrets.
+probe="$prefix/share/iran-vps/fpm-health.php"
+install -d -m 0755 "$prefix/share/iran-vps"
+cat > "$probe" <<'PROBE'
+<?php
+header('Content-Type: text/plain');
+echo PHP_VERSION, ':', function_exists('opcache_get_status') ? 'opcache' : 'missing', "\n";
+PROBE
+[[ "$("$prefix/bin/php" "$probe")" == "$PHP_VERSION:opcache" ]] || {
+  echo "Exact PHP version or OPcache failed its CLI check" >&2; exit 1;
+}
+fpm_ready() {
+  local socket="$1" response i
+  for ((i=0;i<20;i++)); do
+    if [[ -S "$socket" ]] && response="$(
+      REQUEST_METHOD=GET SCRIPT_FILENAME="$probe" SCRIPT_NAME=/fpm-health.php \
+        timeout 2 cgi-fcgi -bind -connect "$socket" 2>/dev/null
+    )" && grep -Fxq "$PHP_VERSION:opcache" <<<"$response"; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+cat > "$work/preflight.conf" <<FPM
+[global]
+error_log = $work/preflight.log
+daemonize = no
+[probe]
+user = www-data
+group = www-data
+listen = $work/fpm.sock
+pm = static
+pm.max_children = 1
+FPM
+"$prefix/sbin/php-fpm" --nodaemonize --fpm-config "$work/preflight.conf" 9>&- >"$work/preflight-start.log" 2>&1 &
+candidate_pid=$!
+if ! fpm_ready "$work/fpm.sock"; then
+  cat "$work/preflight-start.log" >&2
+  echo "Candidate FPM did not answer an isolated FastCGI request; current was not touched." >&2
+  exit 1
+fi
+kill "$candidate_pid"
+wait "$candidate_pid" || true
+candidate_pid=""
 
 # Never change the OS php alternative. Keep all minor branches side-by-side.
 # Service listens on a private, version-specific Unix socket (no public port).
@@ -238,25 +352,27 @@ fi
 previous=""
 [[ ! -L "$root/current" ]] || previous="$(readlink "$root/current")"
 temp_link="$root/.current.$$.tmp"
-ln -s "$prefix" "$temp_link"
-mv -Tf "$temp_link" "$root/current"
+socket="${PHP_FPM_SOCKET:-/run/ivps-php${PHP_MINOR//./}/fpm.sock}"
+[[ "$socket" == /* ]] || { echo "PHP_FPM_SOCKET must be an absolute path" >&2; exit 2; }
+# Check the actual service config before the cutover. Custom pools may set
+# PHP_FPM_SOCKET to the documented test socket for this minor.
+"$prefix/sbin/php-fpm" --test --fpm-config "$service_dir/fpm.conf"
 systemctl daemon-reload
-if ! systemctl enable --now "$unit" || ! systemctl restart "$unit"; then
-  echo "FPM health check failed; restoring former active PHP version" >&2
-  if [[ -n "$previous" ]]; then
-    ln -s "$previous" "$root/.rollback.$$.tmp"
-    mv -Tf "$root/.rollback.$$.tmp" "$root/current"
-    systemctl restart "$unit" || true
-  else
-    systemctl disable --now "$unit" || true
-    rm -f "$root/current"
-  fi
-  exit 1
-fi
-systemctl is-active --quiet "$unit" || exit 1
+was_active=0
+if systemctl is-active --quiet "$unit"; then was_active=1; fi
+enabled_before="$(systemctl is-enabled "$unit" 2>/dev/null || true)"
+enable_attempted=0
+ln -s -- "$prefix" "$temp_link"
+rollback_needed=1
+mv -Tf -- "$temp_link" "$root/current"
+systemctl restart "$unit"
+systemctl is-active --quiet "$unit"
+fpm_ready "$socket" || { echo "Active socket did not serve PHP $PHP_VERSION with OPcache" >&2; exit 1; }
+enable_attempted=1
+systemctl enable "$unit"
 committed=1
 echo "Installed official PHP.net source $PHP_VERSION under $prefix"
 echo "CLI: $root/current/bin/php"
 echo "PHP-FPM: $unit"
-echo "Unix socket: /run/ivps-php${PHP_MINOR//./}/fpm.sock"
+echo "Unix socket: $socket"
 echo "System-wide /usr/bin/php was NOT changed."
