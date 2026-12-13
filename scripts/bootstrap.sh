@@ -30,6 +30,15 @@ case "$target" in
       export COMPOSER_CHANNEL=lts
     fi
     ;;
+  postgresql18|postgresql19)
+    child=database; apt_names=(python3 gnupg)
+    child_args=(install postgresql "${target#postgresql}")
+    ;;
+  mariadb118|mariadb123)
+    child=database; apt_names=(python3 gnupg)
+    if [[ "$target" == mariadb118 ]]; then child_args=(install mariadb 11.8)
+    else child_args=(install mariadb 12.3); fi
+    ;;
   nginx|mysql|postgresql|redis|git|certbot)
     child=system; child_args=("$target")
     ;;
@@ -42,7 +51,7 @@ esac
 [[ -r /etc/os-release ]] || { echo "Missing /etc/os-release" >&2; exit 2; }
 . /etc/os-release
 [[ "${ID:-}" == ubuntu ]] || { echo 'Only Ubuntu is supported.' >&2; exit 2; }
-if [[ "$child" == system ]]; then
+if [[ "$child" == system || "$child" == database ]]; then
   [[ "${VERSION_ID:-}" =~ ^(22\.04|24\.04|26\.04)$ ]] || {
     echo 'Ubuntu 22.04, 24.04 or 26.04 is required for APT targets.' >&2; exit 2;
   }
@@ -89,41 +98,45 @@ ensure_apt_packages() {
 ensure_apt_packages "${apt_names[@]}"
 
 # This list is generated from scripts/install. CI refuses inconsistent pins.
+installer_file="$child.sh"
+runner=bash
+if [[ "$child" == database ]]; then installer_file=database.py; runner=python3; fi
 declare -A installer_sha=(
 # BEGIN INSTALLER HASHES
   [docker]=4d2947f1f83e83bf192be7ff08196023956af040ae92accc36e4a5e0caec341e
   [php]=fd379df0ab26f4530bca14264dcd064663f716bf9b90fac6c0b655dee1d8d266
   [composer]=2454ea9f40eb7c67b5fbb45aaca042f006caf90592c9a2ed9fd58fd200bfe6ec
   [system]=4bd5d929b7bd8dc578f66a89491fc3b5133ddb3b706aa74d62c3844eeed991da
+  [database]=0df788e800f0c1f59af317fb5bc28896c71bab06d218e1ac8f0f3230754c91aa
 # END INSTALLER HASHES
 )
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
-[[ -z "$local_dir" ]] || child_args=(--from-dir "$local_dir")
+[[ -z "$local_dir" ]] || child_args+=(--from-dir "$local_dir")
 echo '[2/3] Checking the installer checksum.'
 if [[ -n "$local_dir" ]]; then
   # The local bundle contains package assets. Installer bytes come from the
   # reviewed checkout copied with this bootstrap, not the bundle directory.
-  sibling="$(cd -- "$(dirname -- "$0")" && pwd -P)/install/$child.sh"
+  sibling="$(cd -- "$(dirname -- "$0")" && pwd -P)/install/$installer_file"
   [[ -f "$sibling" && ! -L "$sibling" ]] || {
-    echo "Copy the complete reviewed scripts/ directory, including install/$child.sh, to use local mode." >&2; exit 1;
+    echo "Copy the complete reviewed scripts/ directory, including install/$installer_file, to use local mode." >&2; exit 1;
   }
-  cp -- "$sibling" "$work/install.sh"
+  cp -- "$sibling" "$work/installer"
 else
   if ! curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL \
       --retry 3 --connect-timeout 12 --max-time 60 --max-redirs 5 \
-      "https://raw.githubusercontent.com/$root_repo/main/scripts/install/$child.sh" \
-      -o "$work/install.sh"; then
+      "https://raw.githubusercontent.com/$root_repo/main/scripts/install/$installer_file" \
+      -o "$work/installer"; then
     echo "GitHub raw download failed. For Docker/PHP/Composer, use the reviewed scripts and a local bundle: $docs/offline.md" >&2
     exit 1
   fi
 fi
-if ! ( cd "$work"; printf '%s  install.sh\n' "${installer_sha[$child]}" | sha256sum --strict -c - ); then
+if ! ( cd "$work"; printf '%s  installer\n' "${installer_sha[$child]}" | sha256sum --strict -c - ); then
   echo 'Installer checksum mismatch: nothing was executed. Re-copy the matching command from the current README.' >&2
   exit 1
 fi
 echo "[3/3] Installing $target."
-if bash "$work/install.sh" "${child_args[@]}"; then
+if "$runner" "$work/installer" "${child_args[@]}"; then
   echo "Installation completed: $target"
 else
   result=$?

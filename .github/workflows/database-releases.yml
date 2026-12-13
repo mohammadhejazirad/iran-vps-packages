@@ -1,0 +1,119 @@
+name: Build and verify signed database mirrors
+on:
+  workflow_dispatch:
+    inputs:
+      family:
+        description: Database whose public build is enabled
+        type: choice
+        options: [postgresql, mariadb, all]
+        default: postgresql
+      ubuntu:
+        description: Exact Ubuntu suite; all runs on separate native OS userspaces
+        type: choice
+        options: [jammy, noble, resolute, all]
+        default: noble
+      publish:
+        description: Publish verified packages and exact source to GitHub Releases (main only)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  matrix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      include: ${{ steps.select.outputs.include }}
+    steps:
+      - name: Choose branch and Ubuntu combinations
+        id: select
+        env:
+          FAMILY: ${{ inputs.family }}
+          UBUNTU: ${{ inputs.ubuntu }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          products = {"postgresql": ("18", "19"), "mariadb": ("11.8", "12.3")}
+          distros = {"jammy": "22.04", "noble": "24.04", "resolute": "26.04"}
+          print("include=" + json.dumps([
+              {"family": family, "major": major, "suite": suite, "ubuntu": ubuntu}
+              for family, majors in products.items() for major in majors
+              if os.environ["FAMILY"] in (family, "all")
+              for suite, ubuntu in distros.items() if os.environ["UBUNTU"] in (suite, "all")
+          ]))
+          PY
+  bundle:
+    needs: matrix
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include: ${{ fromJSON(needs.matrix.outputs.include) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    concurrency:
+      group: database-release-${{ matrix.family }}-${{ matrix.major }}-${{ matrix.suite }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Download official packages and matching source with signature checks
+        env:
+          FAMILY: ${{ matrix.family }}
+          MAJOR: ${{ matrix.major }}
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -Eeuo pipefail
+          python3 scripts/install/database.py build "$FAMILY" "$MAJOR" --codename "$SUITE" --dir "$RUNNER_TEMP/database"
+      - name: Install on clean Ubuntu userspace and query database over local socket
+        env:
+          FAMILY: ${{ matrix.family }}
+          MAJOR: ${{ matrix.major }}
+          UBUNTU: ${{ matrix.ubuntu }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$UBUNTU" =~ ^(22|24|26)[.]04$ ]]
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/project:ro" \
+            -v "$RUNNER_TEMP/database:/bundle:ro" \
+            -e FAMILY -e MAJOR -e DEBIAN_FRONTEND=noninteractive \
+            "ubuntu:$UBUNTU" bash /project/scripts/smoke-database.sh
+      - name: Publish only independently hashed packages, proofs and exact source
+        if: ${{ inputs.publish == true && github.ref == 'refs/heads/main' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/database"
+          tag="$(jq -er '.release_tag' manifest.json)"
+          [[ "$tag" =~ ^db-(postgresql|mariadb)-[0-9.]+-(jammy|noble|resolute)-amd64-[a-f0-9]{16}$ ]]
+          if existing="$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            [[ "$existing" == false ]] || { echo "Existing incomplete draft: $tag. Inspect before retry." >&2; exit 1; }
+            echo "Release already published; existing assets left unchanged."
+            exit 0
+          fi
+          sha256sum -- * > "$RUNNER_TEMP/database-SHA256SUMS"
+          mv "$RUNNER_TEMP/database-SHA256SUMS" SHA256SUMS
+          gh release create "$tag" --draft --target "$GITHUB_SHA" \
+            --title "Verified $tag" \
+            --notes 'Exact Ubuntu amd64 suite. Unmodified vendor binaries and their exact corresponding source. Vendor-signed InRelease and indexes included. Fresh Ubuntu userspace install and local SQL query passed. Distro dependencies still use Ubuntu APT. Do not mix Ubuntu versions or automate a major upgrade.'
+          gh release upload "$tag" ./*
+          gh api "/repos/$GH_REPO/releases/tags/$tag" > "$RUNNER_TEMP/database-release.json"
+          python3 - "$RUNNER_TEMP/database-release.json" <<'PY'
+          import hashlib, json, pathlib, sys
+          release = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          reported = {a["name"]: a for a in release["assets"]}
+          paths = sorted(pathlib.Path(".").iterdir())
+          if not release["draft"] or {p.name for p in paths} != set(reported):
+              raise SystemExit("Draft assets do not match expected files")
+          for p in paths:
+              with p.open("rb") as f:
+                  digest = "sha256:" + hashlib.file_digest(f, "sha256").hexdigest()
+              if (reported[p.name]["size"], reported[p.name]["digest"]) != (p.stat().st_size, digest):
+                  raise SystemExit(f"Uploaded asset verification failed: {p.name}")
+          PY
+          gh release edit "$tag" --draft=false

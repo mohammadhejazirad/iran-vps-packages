@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
-PRODUCTS = ("docker", "php", "composer", "system")
+PRODUCTS = ("docker", "php", "composer", "system", "database")
 TARGETS = (
     ("Docker Engine + Compose + Buildx", "docker"),
     ("PHP 8.3 + PHP-FPM", "php83"),
@@ -50,15 +50,23 @@ def render_command(checksum, target):
 def generated():
     helper = ROOT / "scripts/bootstrap.sh"
     original = helper.read_text()
-    pins = "\n".join(f"  [{p}]={digest((ROOT / ('scripts/install/' + p + '.sh')).read_text())}" for p in PRODUCTS)
+    paths = {p: ROOT / "scripts/install" / (p + (".py" if p == "database" else ".sh"))
+             for p in PRODUCTS}
+    pins = "\n".join(f"  [{p}]={digest(paths[p].read_text())}" for p in PRODUCTS)
     text = re.sub(r"(?<=# BEGIN INSTALLER HASHES\n).*(?=# END INSTALLER HASHES)", pins + "\n", original, flags=re.S)
     sha = digest(text)
     readme = ROOT / "README.md"
     fence = chr(96) * 3
     fa = "\n\n".join(f"**{label}**\n\n{fence}bash\n{render_command(sha, key)}\n{fence}" for label, key in TARGETS)
     en = f"{fence}bash\n{render_command(sha, 'docker')}\n{fence}"
+    database_doc = ROOT / "docs/fa/databases.md"
+    database_commands = "\n\n".join(
+        f"**{label}**\n\n{fence}bash\n{render_command(sha, key)}\n{fence}"
+        for label, key in (("PostgreSQL 18", "postgresql18"), ("MariaDB 12.3", "mariadb123"))
+    )
     return {
         helper: text,
+        database_doc: replace_section(database_doc.read_text(), "FA DATABASE QUICK COMMANDS", database_commands),
         readme: replace_section(replace_section(readme.read_text(), "FA QUICK COMMANDS", fa), "EN QUICK COMMANDS", en),
     }
 
