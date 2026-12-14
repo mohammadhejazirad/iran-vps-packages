@@ -24,6 +24,7 @@ concurrency:
 
 jobs:
   mirror:
+    if: github.repository == 'mohammadhejazirad/iran-vps-packages' && github.actor == 'mohammadhejazirad' && github.ref == 'refs/heads/main'
     name: "PHP ${{ matrix.minor }}: official source"
     runs-on: ubuntu-24.04
     timeout-minutes: 45

@@ -1,0 +1,87 @@
+name: Test versioned database mirror install and patch update
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/test-database-mirrors.yml
+      - scripts/install/database.py
+      - scripts/smoke-database.sh
+      - catalog/versions.json
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/test-database-mirrors.yml
+      - scripts/install/database.py
+      - scripts/smoke-database.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'mohammadhejazirad/iran-vps-packages' && github.actor == 'mohammadhejazirad' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        distro:
+          - {suite: jammy, version: "22.04"}
+          - {suite: noble, version: "24.04"}
+          - {suite: resolute, version: "26.04"}
+        db:
+          - {family: postgresql, version: "18"}
+          - {family: mariadb, version: "12.3"}
+    name: ${{ matrix.db.family }} ${{ matrix.db.version }} / Ubuntu ${{ matrix.distro.version }}
+    env:
+      FAMILY: ${{ matrix.db.family }}
+      MAJOR: ${{ matrix.db.version }}
+      UBUNTU: ${{ matrix.distro.version }}
+      SUITE: ${{ matrix.distro.suite }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Python verifier syntax, approved branch matrix and unsupported product tests
+        run: |
+          set -Eeuo pipefail
+          python3 -m py_compile scripts/install/database.py
+          python3 - <<'PY'
+          import importlib.util
+          spec = importlib.util.spec_from_file_location('ivpsdb', 'scripts/install/database.py')
+          db = importlib.util.module_from_spec(spec)
+          import sys
+          sys.modules[spec.name] = db
+          spec.loader.exec_module(db)
+          for osname in ('jammy', 'noble', 'resolute'):
+              for pg in ('14', '16', '18', '19'):
+                  assert db.profile('postgresql', pg, osname).family == 'postgresql'
+          assert db.profile('mariadb', '12.3', 'noble').sources
+          assert 'mysql' not in db.PUBLIC_ENABLED
+          assert 'redis' not in db.PUBLIC_ENABLED
+          assert 'mongodb' not in db.PUBLIC_ENABLED
+          try:
+              db.profile('mongodb', '8.0', 'resolute')
+          except ValueError:
+              pass
+          else:
+              raise AssertionError('Unsupported MongoDB/Ubuntu combination was accepted')
+          PY
+      - name: Mirror official signed packages and exact source evidence
+        run: |
+          set -Eeuo pipefail
+          python3 scripts/install/database.py build "$FAMILY" "$MAJOR" \
+            --codename "$SUITE" --dir "$RUNNER_TEMP/database"
+          test -s "$RUNNER_TEMP/database/InRelease"
+          test -s "$RUNNER_TEMP/database/SOURCE-MAP.json"
+          test -s "$RUNNER_TEMP/database/manifest.json"
+      - name: Install, query and patch-update on disposable Ubuntu
+        run: |
+          set -Eeuo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/project:ro" \
+            -v "$RUNNER_TEMP/database:/bundle:ro" \
+            -e FAMILY -e MAJOR -e DEBIAN_FRONTEND=noninteractive \
+            "ubuntu:$UBUNTU" bash /project/scripts/smoke-database.sh

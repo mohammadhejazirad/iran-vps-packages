@@ -6,6 +6,22 @@
 
 ## فارسی
 
+### منوی تعاملی و انتخاب نسخه
+
+پس از نصب مدیریت‌کننده، اجرای **`ivps` بدون آرگومان** در ترمینال، منوی نصب، آپدیت، انتخاب نسخه و بررسی وضعیت را باز می‌کند. در اسکریپت‌های خودکار از آرگومان‌های CLI استفاده کنید:
+
+```bash
+ivps
+ivps versions
+ivps versions postgresql
+sudo ivps install postgresql 18
+sudo ivps install mariadb 12.3
+sudo ivps install nginx
+```
+
+**PostgreSQL 14، 16، 18، 19 و MariaDB 11.8/12.3** برای Mirror نسخه‌دار برنامه‌ریزی و ابزار انتشار آزمایشی دارند؛ نصب نسخه‌دار فقط پس از ایجاد Release معتبر مربوط به همان Ubuntu قابل انجام است. PostgreSQL 14 از پشتیبانی خارج است. **MySQL، MongoDB، Redis و Nginx stable/mainline در این مرحله Mirror اختصاصی تأییدشده ندارند**؛ نصب بدون نسخه MySQL/Redis/Nginx از Ubuntu APT انجام می‌شود. [راهنمای منو و دیتابیس‌ها](docs/fa/databases.md).
+
+
 ### نصب مدیریت‌کننده IVPS از شاخه اصلی (main)
 
 برای دریافت اسکریپت نصب و آپدیت برنامه‌ها، ابتدا ابزار CLI عمومی را نصب کنید:
@@ -129,6 +145,11 @@ iran-vps-packages/
 فایل‌های Releases به Redirect و CDNهای GitHub وابسته‌اند. اگر روی VPS ایران بسته‌ها دریافت نشدند، باید از سیستم قابل‌دسترسی دیگری دانلود و با هش تطبیق داده شوند. این پروژه راه عبور از محدودیت شبکه را تضمین نمی‌کند. نرم‌افزارها مجوز مستقل خود را دارند و هرگونه بازتوزیع باید با مجوزهای آن‌ها سازگار باشد.
 
 ## English
+
+### Interactive IVPS menu and version selection
+
+Launch **`ivps` without arguments** in a terminal to open the interactive install/update/version menu. Run `ivps versions` to see channels and actual mirror readiness. PostgreSQL 14/16/18/19 and MariaDB 11.8/12.3 have an **experimental signed-APT mirror publisher**; a product/OS-specific GitHub Release must exist before versioned installation can succeed. PostgreSQL 14 is EOL. MongoDB, Redis, MySQL and upstream Nginx are **not claimed mirrored** while provenance, redistribution and functional tests remain pending. The distro APT fallback remains available. [Persian database guide](docs/fa/databases.md).
+
 
 ### Install the public IVPS lifecycle manager from main
 

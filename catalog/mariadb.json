@@ -1,0 +1,10 @@
+{
+  "id": "mariadb",
+  "status": "ubuntu-repo",
+  "source": "https://mariadb.org/mariadb/all-releases/",
+  "versions": [
+    "11.8",
+    "12.3"
+  ],
+  "description": "Ubuntu APT fallback; signed MariaDB mirror publisher in beta, sources redistributed only after successful tests."
+}

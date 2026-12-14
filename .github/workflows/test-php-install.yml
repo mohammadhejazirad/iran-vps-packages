@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   install-smoke:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ (github.repository == 'mohammadhejazirad/iran-vps-packages' && (github.actor == 'mohammadhejazirad' || (github.event_name == 'workflow_run' && github.event.workflow_run.actor.login == 'mohammadhejazirad'))) && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.workflow_run.conclusion == 'success') }}
     strategy:
       fail-fast: false
       matrix:

@@ -1,0 +1,118 @@
+{
+  "schema": 1,
+  "reviewed_at": "2026-12-14",
+  "required_os": [
+    "22.04",
+    "24.04",
+    "26.04"
+  ],
+  "supported_architectures": [
+    "amd64"
+  ],
+  "packages": {
+    "postgresql": {
+      "channels": [
+        "19",
+        "18",
+        "16",
+        "14"
+      ],
+      "default": "19",
+      "legacy": [
+        "14"
+      ],
+      "mirror_status": "beta-publisher-under-test",
+      "notes": "PostgreSQL 14 is EOL as of 2026-11-12; explicit legacy opt-in is required."
+    },
+    "mariadb": {
+      "channels": [
+        "12.3",
+        "11.8"
+      ],
+      "default": "12.3",
+      "mirror_status": "beta-publisher-under-test",
+      "notes": "LTS branches; never silently switch from MySQL or upgrade data format."
+    },
+    "mysql": {
+      "channels": [
+        "8.4"
+      ],
+      "default": "8.4",
+      "mirror_status": "planned-no-published-vendor-mirror",
+      "notes": "Community 8.4 LTS; Oracle redistribution and vendor-signed APT bundle verification are pending."
+    },
+    "mongodb": {
+      "channels": [
+        "9.0",
+        "8.0"
+      ],
+      "default": "9.0",
+      "mirror_status": "planned-no-published-vendor-mirror",
+      "notes": "Vendor support is OS-specific. MongoDB 8.0 packages on Ubuntu 26.04 require an officially compatible vendor package."
+    },
+    "redis": {
+      "channels": [
+        "8.12",
+        "8.2"
+      ],
+      "default": "8.12",
+      "mirror_status": "planned-no-published-vendor-mirror",
+      "notes": "Redis upstream licensing and exact source redistribution review are required."
+    },
+    "nginx": {
+      "channels": [
+        "stable",
+        "mainline",
+        "distro"
+      ],
+      "default": "stable",
+      "mirror_status": "ubuntu-apt-only",
+      "notes": "Official stable and mainline package mirroring requires vendor signature and test approval."
+    },
+    "php": {
+      "channels": [
+        "8.5",
+        "8.4",
+        "8.3"
+      ],
+      "default": "8.5",
+      "mirror_status": "beta-noble-amd64"
+    },
+    "composer": {
+      "channels": [
+        "stable",
+        "lts"
+      ],
+      "default": "stable",
+      "mirror_status": "beta-noble-amd64"
+    },
+    "docker": {
+      "channels": [
+        "stable"
+      ],
+      "default": "stable",
+      "mirror_status": "beta-noble-amd64"
+    },
+    "nodejs": {
+      "channels": [
+        "distro"
+      ],
+      "default": "distro",
+      "mirror_status": "ubuntu-apt-only"
+    },
+    "golang": {
+      "channels": [
+        "distro"
+      ],
+      "default": "distro",
+      "mirror_status": "ubuntu-apt-only"
+    },
+    "rust": {
+      "channels": [
+        "distro"
+      ],
+      "default": "distro",
+      "mirror_status": "ubuntu-apt-only"
+    }
+  }
+}

@@ -2,5 +2,14 @@
   "id": "postgresql",
   "status": "ubuntu-repo",
   "source": "https://www.postgresql.org/download/linux/ubuntu/",
-  "description": "Ubuntu repository PostgreSQL, no external repository needed"
+  "versions": [
+    "14",
+    "16",
+    "18",
+    "19"
+  ],
+  "legacy": [
+    "14"
+  ],
+  "description": "Ubuntu APT fallback; signed PGDG mirror publisher in beta, each release requires a verified suite-specific successful smoke test."
 }

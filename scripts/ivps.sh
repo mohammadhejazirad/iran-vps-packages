@@ -5,17 +5,20 @@ umask 022
 REPO=mohammadhejazirad/iran-vps-packages
 BASE=/opt/iran-vps/manager
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-FILES=(scripts/ivps.sh scripts/php-global.sh scripts/doctor.sh scripts/install/php.sh scripts/install/docker.sh scripts/install/composer.sh scripts/install/system.sh)
+FILES=(scripts/ivps.sh scripts/menu.sh scripts/php-global.sh scripts/doctor.sh scripts/install/php.sh scripts/install/docker.sh scripts/install/composer.sh scripts/install/system.sh scripts/install/database.py data/versions.json)
 die(){ echo "ivps: $*" >&2; exit 1; }
 usage(){
 cat <<'HELP'
-ivps self-update | list | version | doctor | status [php]
+ivps [menu] | self-update | list | versions [PRODUCT] | version | doctor | status [php]
 ivps install php 8.4 [--global] | update php 8.4 [--global]
 ivps php use 8.5 | php unset | php extensions 8.4
 ivps install docker | update docker --allow-service-restart
 ivps install composer [stable|lts] | update composer [stable|lts]
+ivps install|update postgresql {14|16|18|19} | mariadb {11.8|12.3}
 ivps install|update nginx|mysql|mariadb|postgresql|redis|nodejs|golang|rust|git|certbot
-Database updates require --allow-service-restart. MongoDB: unsupported mirror.
+Versioned DB updates require --allow-service-restart and --backup-confirmed.
+PostgreSQL 14 is EOL: install requires --allow-eol.
+MongoDB: no verified mirror is available.
 PHP/Docker/Composer require Ubuntu 24.04 amd64. Other products use Ubuntu APT.
 HELP
 }
@@ -45,7 +48,7 @@ PACKAGES
 }
 self_update(){
   root_required
-  for cmd in curl jq flock sha256sum mktemp; do command -v "$cmd" >/dev/null || die "Missing $cmd"; done
+  for cmd in curl jq flock sha256sum mktemp python3; do command -v "$cmd" >/dev/null || die "Missing $cmd"; done
   exec 9>/var/lock/ivps-manager.lock
   flock -n 9 || die 'Manager is busy'
   [[ ! -L "$BASE" && ! -L "$BASE/releases" ]] || die 'Unsafe manager directory'
@@ -69,7 +72,11 @@ self_update(){
         --retry 4 --connect-timeout 20 --max-time 180 \
         "https://raw.githubusercontent.com/$REPO/$sha/$relative" -o "$stage/$relative"
       [[ -s "$stage/$relative" ]] || die "Empty script $relative"
-      bash -n "$stage/$relative"
+      case "$relative" in
+        *.sh) bash -n "$stage/$relative" ;;
+        *.py) python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' "$stage/$relative" ;;
+        *.json) jq -e '.schema == 1' "$stage/$relative" >/dev/null ;;
+      esac
       chmod 0755 "$stage/$relative"
     done
     (cd "$stage" && sha256sum "${FILES[@]}" > SHA256SUMS)
@@ -111,10 +118,27 @@ WRAPPER
   "$launcher" version
 }
 main(){
-  local action="${1:-help}" name minor flag channel
+  local action="${1:-menu}" name minor flag channel
   [[ "$#" == 0 ]] || shift
   case "$action" in
     help|-h|--help) usage ;;
+    menu)
+      [[ "$#" == 0 ]] || die 'Usage: ivps menu'
+      bash "$(file menu.sh)" ;;
+    versions)
+      [[ "$#" -le 1 ]] || die 'Usage: ivps versions [PRODUCT]'
+      local catalog="$ROOT/../data/versions.json"
+      [[ -f "$catalog" ]] || die 'Versions catalog missing; run sudo ivps self-update'
+      if [[ "$#" == 1 ]]; then
+        jq -er --arg product "$1" '.packages[$product] // empty |
+          "Product: " + $product + "\nBranches: " + (.channels|join(", ")) +
+          "\nDefault: " + .default + "\nMirror status: " + .mirror_status +
+          (if .notes then "\nNotes: " + .notes else "" end)' "$catalog" ||
+          die 'Unknown product'
+      else
+        jq -r '.packages | to_entries | sort_by(.key)[] |
+          "\(.key): \(.value.channels|join(", ")) [\(.value.mirror_status)]"' "$catalog"
+      fi ;;
     list) list_packages ;;
     version) echo "IVPS manager: $(readlink "$BASE/current" 2>/dev/null || echo standalone)" ;;
     doctor) bash "$(file doctor.sh)" "$@" ;;
@@ -180,7 +204,58 @@ main(){
           channel="${1:-stable}"
           [[ "$channel" == stable || "$channel" == lts ]] || die 'Invalid composer channel'
           COMPOSER_CHANNEL="$channel" bash "$(file install/composer.sh)" ;;
-        mongodb) die 'No verified MongoDB mirror installer available' ;;
+        postgresql|mariadb)
+          if [[ "$#" -eq 1 && "$1" == --allow-service-restart ]]; then
+            IVPS_ALLOW_SERVICE_RESTART=yes bash "$(file install/system.sh)" "$name" "$action"
+          elif [[ "$#" -gt 0 ]]; then
+            local selected="$1"
+            shift
+            case "$name:$selected" in
+              postgresql:14|postgresql:16|postgresql:18|postgresql:19|mariadb:11.8|mariadb:12.3) ;;
+              *) die 'Invalid database branch. Run: ivps versions' ;;
+            esac
+            local allow_eol=no restart=no backup=no
+            while [[ "$#" -gt 0 ]]; do
+              case "$1" in
+                --allow-eol) allow_eol=yes ;;
+                --allow-service-restart) restart=yes ;;
+                --backup-confirmed) backup=yes ;;
+                *) die "Invalid database option: $1" ;;
+              esac
+              shift
+            done
+            [[ "$selected" != 14 || "$name" != postgresql || "$allow_eol" == yes ]] ||
+              die 'PostgreSQL 14 reached EOL in 2026-11; add --allow-eol only for legacy deployments'
+            [[ "$action" != update || ( "$restart" == yes && "$backup" == yes ) ]] ||
+              die 'Database patch update requires --allow-service-restart --backup-confirmed (verified backup required)'
+            command -v python3 >/dev/null || die 'Python3 is required to verify vendor-signed database bundles'
+            if [[ "$action" == update ]]; then
+              python3 "$(file install/database.py)" update "$name" "$selected" --backup-confirmed --allow-service-restart
+            else
+              python3 "$(file install/database.py)" install "$name" "$selected"
+            fi
+          else
+            IVPS_ALLOW_SERVICE_RESTART='' bash "$(file install/system.sh)" "$name" "$action"
+          fi ;;
+        nginx)
+          if [[ "$#" -eq 1 ]]; then
+            case "$1" in
+              distro) ;; 
+              stable|mainline) die 'Nginx official stable/mainline mirror is not published yet; choose distro APT until signed mirror is verified' ;;
+              *) die 'Nginx channel must be distro/stable/mainline' ;;
+            esac
+            shift
+          fi
+          [[ "$#" == 0 ]] || die 'Usage: ivps install nginx [distro]'
+          IVPS_ALLOW_SERVICE_RESTART='' bash "$(file install/system.sh)" "$name" "$action" ;;
+        mysql)
+          if [[ "$#" -eq 1 ]]; then
+            [[ "$1" == 8.4 ]] || die 'Only MySQL 8.4 LTS is catalogued'
+            die 'MySQL 8.4 mirror is not published; Ubuntu APT mysql-server does not guarantee this branch. Run: ivps install mysql'
+          fi
+          [[ "$#" == 0 ]] || die 'Unexpected MySQL option'
+          IVPS_ALLOW_SERVICE_RESTART='' bash "$(file install/system.sh)" "$name" "$action" ;;
+        mongodb) die 'No verified MongoDB mirror installer available; refusing untrusted source' ;;
         *)
           system_ok "$name" || die "Unknown product $name"
           flag=''
