@@ -6,6 +6,13 @@
 
 ## فارسی
 
+### الزام پشتیبانی از سه نسخه Ubuntu Server
+
+**هدف الزامی پروژه:** همه ابزارهای نصب، آپدیت و مدیریت نسخه برای هر سه نسخه **Ubuntu Server 22.04 LTS، 24.04 LTS و 26.04 LTS** باید پیاده‌سازی و به‌صورت مستقل تست شوند. هیچ محصولی نباید قبل از موفقیت تست نصب تمیز، نصب مجدد، آپدیت، اجرای سرویس و سناریوهای خرابی روی هر سه نسخه «پشتیبانی کامل» یا «آماده Production» اعلام شود.
+
+**وضعیت فعلی با هدف متفاوت است:** نصب‌کننده‌های Mirror اصلی PHP، Docker و Composer فعلاً محدود به **Ubuntu 24.04 amd64 (Beta)** هستند؛ پشتیبانی 22.04 و 26.04 هنوز پیاده‌سازی/تأیید نشده است. [معیارهای پذیرش و ماتریس الزامی سازگاری](docs/fa/support-policy.md).
+
+
 هدف: نصب آسان و قابل ممیزی نرم‌افزارهای رایج روی VPSهای ایران، مخصوصاً بسته‌هایی که منابع اختصاصی آن‌ها محدود یا مسدود هستند. هر برنامه پوشه، منبع رسمی، Workflow انتشار، اسکریپت نصب و مستندات خودش را دارد؛ فایل‌های باینری بزرگ در **GitHub Releases** قرار می‌گیرند، نه در تاریخچه Git.
 
 ### راهنمای سریع نصب
@@ -105,6 +112,11 @@ iran-vps-packages/
 فایل‌های Releases به Redirect و CDNهای GitHub وابسته‌اند. اگر روی VPS ایران بسته‌ها دریافت نشدند، باید از سیستم قابل‌دسترسی دیگری دانلود و با هش تطبیق داده شوند. این پروژه راه عبور از محدودیت شبکه را تضمین نمی‌کند. نرم‌افزارها مجوز مستقل خود را دارند و هرگونه بازتوزیع باید با مجوزهای آن‌ها سازگار باشد.
 
 ## English
+
+### Required three-version Ubuntu Server compatibility
+
+**Mandatory project requirement:** every install, upgrade and version-management workflow must work correctly on **Ubuntu Server 22.04 LTS, 24.04 LTS and 26.04 LTS**, each verified independently with fresh-install, repeatability, upgrade, service-health and failure-path tests. **This is a target, not a current compatibility claim.** PHP, Docker and Composer mirror installers currently target **Ubuntu 24.04 amd64 (beta)** only; 22.04 and 26.04 are not yet certified. See the [mandatory support/quality policy](docs/en/support-policy.md).
+
 
 **Iran VPS Packages** is a small, auditable, selective repository for software that is difficult to download from upstream vendor channels on some Iranian Linux VPS networks. It is *not* an Ubuntu package mirror and does not replace APT's trust model.
 

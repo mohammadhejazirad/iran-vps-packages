@@ -1,5 +1,7 @@
 # VPS installation and operations (English)
 
+**Mandatory project target:** fully test every published installer and updater on **Ubuntu Server 22.04 / 24.04 / 26.04 LTS**. **This is not yet a claim of existing support:** the mirror-backed recipes below currently target Ubuntu 24.04 amd64. Read the [required compatibility and acceptance policy](support-policy.md).
+
 > Preview release: test on a disposable Ubuntu 24.04 amd64 VM before using production hosts. Back up the system.
 
 ## Prerequisites
