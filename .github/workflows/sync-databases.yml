@@ -92,11 +92,8 @@ jobs:
                   for codename, os_version in codenames.items():
                       if ubuntu != 'all' and codename != ubuntu:
                           continue
-                      if event == 'push' and not (
-                        codename == 'noble' and ((f == 'postgresql' and version == '18') or
-                                                (f == 'mariadb' and version == '12.3'))
-                      ):
-                          continue
+                      # A maintainer push performs the complete supported 3-OS
+                      # matrix now, while EOL PostgreSQL 14 is manual opt-in only.
                       result.append({'family':f,'major':version,'suite':codename,'ubuntu':os_version})
           if not result:
               raise SystemExit('The requested family/series/Ubuntu matrix is empty')

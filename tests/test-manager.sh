@@ -9,6 +9,15 @@ bash scripts/ivps.sh help | grep -F 'self-update' >/dev/null
 bash scripts/ivps.sh versions | grep -F 'postgresql' >/dev/null
 bash scripts/ivps.sh versions postgresql | grep -F '19' >/dev/null
 bash scripts/ivps.sh versions mariadb | grep -F '12.3' >/dev/null
+bash scripts/ivps.sh versions nginx | grep -F 'stable' >/dev/null
+# Confirm a zero-argument invocation genuinely presents the interactive menu.
+if command -v script >/dev/null; then
+  output="$(printf '0\n' | script -qfec 'bash scripts/ivps.sh' /dev/null)"
+  [[ "$output" == *"IVPS Manager"* ]] || {
+    echo 'Interactive menu did not render inside a pseudo-terminal' >&2
+    exit 1
+  }
+fi
 bash scripts/ivps.sh versions mongodb | grep -F 'planned' >/dev/null
 # Running IVPS with no arguments in a non-TTY environment must fail immediately.
 if ! test -t 0; then

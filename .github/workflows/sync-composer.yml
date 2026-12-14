@@ -25,6 +25,7 @@ concurrency:
 
 jobs:
   publish:
+    if: github.repository == 'mohammadhejazirad/iran-vps-packages' && github.actor == 'mohammadhejazirad' && github.ref == 'refs/heads/main'
     name: "Composer ${{ matrix.channel }}: official verified PHAR"
     runs-on: ubuntu-24.04
     timeout-minutes: 30

@@ -205,7 +205,9 @@ main(){
           [[ "$channel" == stable || "$channel" == lts ]] || die 'Invalid composer channel'
           COMPOSER_CHANNEL="$channel" bash "$(file install/composer.sh)" ;;
         postgresql|mariadb)
-          if [[ "$#" -gt 0 ]]; then
+          if [[ "$#" -eq 1 && "$1" == --allow-service-restart ]]; then
+            IVPS_ALLOW_SERVICE_RESTART=yes bash "$(file install/system.sh)" "$name" "$action"
+          elif [[ "$#" -gt 0 ]]; then
             local selected="$1"
             shift
             case "$name:$selected" in

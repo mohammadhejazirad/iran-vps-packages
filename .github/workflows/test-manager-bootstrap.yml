@@ -6,6 +6,8 @@ on:
     paths:
       - .github/workflows/test-manager-bootstrap.yml
       - scripts/ivps.sh
+      - scripts/menu.sh
+      - data/versions.json
       - scripts/php-global.sh
       - scripts/install/**
   workflow_dispatch:
@@ -19,6 +21,7 @@ concurrency:
 
 jobs:
   bootstrap:
+    if: github.repository == 'mohammadhejazirad/iran-vps-packages' && github.actor == 'mohammadhejazirad'
     name: CLI bootstrap (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15

@@ -8,6 +8,7 @@ permissions:
   contents: read
 jobs:
   source-tests:
+    if: github.repository == 'mohammadhejazirad/iran-vps-packages' && github.actor == 'mohammadhejazirad'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
