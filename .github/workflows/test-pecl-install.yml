@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   install-smoke:
-    if: github.repository == 'mohammadhejazirad/iran-vps-packages' && (github.actor == 'mohammadhejazirad' || github.event.workflow_run.actor.login == 'mohammadhejazirad') && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    if: github.repository == 'mohammadhejazirad/iran-vps-packages' && (github.actor == 'mohammadhejazirad' || github.event.workflow_run.actor.login == 'mohammadhejazirad') && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')
     strategy:
       fail-fast: false
       matrix:
