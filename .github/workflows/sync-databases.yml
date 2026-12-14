@@ -1,0 +1,183 @@
+name: Publish verified PostgreSQL and MariaDB Ubuntu mirrors
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sync-databases.yml
+      - scripts/install/database.py
+      - scripts/smoke-database.sh
+  schedule:
+    - cron: '39 5 * * 3'
+  workflow_dispatch:
+    inputs:
+      family:
+        description: Database to mirror (manual)
+        type: choice
+        options: [postgresql, mariadb, all]
+        default: all
+      branch:
+        description: Selected branch (e.g. 14, 16, 18, 19 or 11.8, 12.3); empty means all supported branches
+        type: string
+        required: false
+        default: ''
+      ubuntu:
+        description: Target Ubuntu
+        type: choice
+        options: [jammy, noble, resolute, all]
+        default: all
+      allow_eol:
+        description: Explicitly permit PostgreSQL 14 (unsupported EOL release)
+        type: boolean
+        default: false
+      publish:
+        description: Publish tested and signed mirror bundles to GitHub Releases
+        type: boolean
+        default: true
+      verify_existing:
+        description: Re-download assets if an identical release already exists
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ivps-signed-database-publisher
+  cancel-in-progress: false
+
+jobs:
+  select:
+    if: github.repository == 'mohammadhejazirad/iran-vps-packages' && github.actor == 'mohammadhejazirad' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      include: ${{ steps.matrix.outputs.include }}
+    steps:
+      - name: Validate owner-only trigger and select permitted upstream series
+        id: matrix
+        env:
+          EVENT: ${{ github.event_name }}
+          FAMILY: ${{ inputs.family }}
+          BRANCH: ${{ inputs.branch }}
+          UBUNTU: ${{ inputs.ubuntu }}
+          ALLOW_EOL: ${{ inputs.allow_eol }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          event = os.environ['EVENT']
+          family = os.environ.get('FAMILY') or 'all'
+          branch = os.environ.get('BRANCH') or ''
+          ubuntu = os.environ.get('UBUNTU') or 'all'
+          allow_eol = os.environ.get('ALLOW_EOL') == 'true'
+          families = {'postgresql': ('14','16','18','19'), 'mariadb': ('11.8','12.3')}
+          codenames = {'jammy': '22.04', 'noble': '24.04', 'resolute': '26.04'}
+          if family not in (*families, 'all') or ubuntu not in (*codenames, 'all'):
+              raise SystemExit('Unknown product or Ubuntu')
+          if branch and not any(branch in values for values in families.values()):
+              raise SystemExit('Unrecognized major/minor series')
+          if branch == '14' and not allow_eol:
+              raise SystemExit('PostgreSQL 14 is EOL: allow_eol must be explicitly enabled')
+          result = []
+          for f, versions in families.items():
+              if family not in ('all', f):
+                  continue
+              for version in versions:
+                  if branch and branch != version:
+                      continue
+                  if version == '14' and not (branch == '14' and allow_eol):
+                      continue
+                  for codename, os_version in codenames.items():
+                      if ubuntu != 'all' and codename != ubuntu:
+                          continue
+                      if event == 'push' and not (
+                        codename == 'noble' and ((f == 'postgresql' and version == '18') or
+                                                (f == 'mariadb' and version == '12.3'))
+                      ):
+                          continue
+                      result.append({'family':f,'major':version,'suite':codename,'ubuntu':os_version})
+          if not result:
+              raise SystemExit('The requested family/series/Ubuntu matrix is empty')
+          print('include=' + json.dumps(result, separators=(',',':')))
+          PY
+  mirror:
+    needs: select
+    if: needs.select.result == 'success'
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include: ${{ fromJSON(needs.select.outputs.include) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    name: ${{ matrix.family }} ${{ matrix.major }} Ubuntu ${{ matrix.ubuntu }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Download exact signed binaries and matching sources from vendor
+        env:
+          FAMILY: ${{ matrix.family }}
+          MAJOR: ${{ matrix.major }}
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -Eeuo pipefail
+          python3 scripts/install/database.py build "$FAMILY" "$MAJOR" \
+            --codename "$SUITE" --dir "$RUNNER_TEMP/database"
+          test -s "$RUNNER_TEMP/database/manifest.json"
+          test -s "$RUNNER_TEMP/database/SOURCE-MAP.json"
+      - name: Clean host smoke, SQL query and same-branch patch upgrade
+        env:
+          FAMILY: ${{ matrix.family }}
+          MAJOR: ${{ matrix.major }}
+          UBUNTU: ${{ matrix.ubuntu }}
+        run: |
+          set -Eeuo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/project:ro" \
+            -v "$RUNNER_TEMP/database:/bundle:ro" \
+            -e FAMILY -e MAJOR -e DEBIAN_FRONTEND=noninteractive \
+            "ubuntu:$UBUNTU" bash /project/scripts/smoke-database.sh
+      - name: Publish only if the signed source and fresh Ubuntu smoke both passed
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish == true }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERIFY_EXISTING: ${{ inputs.verify_existing == true && 'true' || 'false' }}
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/database"
+          tag="$(jq -er '.release_tag' manifest.json)"
+          [[ "$tag" =~ ^db-(postgresql|mariadb)-[0-9.]+-(jammy|noble|resolute)-amd64-[a-f0-9]{16}$ ]]
+          sha256sum -- * > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          if draft="$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            [[ "$draft" == false ]] || {
+              echo "::error::Existing draft: $tag. Inspect and remove only after review."
+              exit 1
+            }
+            if [[ "$VERIFY_EXISTING" == true ]]; then
+              mkdir -p "$RUNNER_TEMP/database-verify"
+              gh release download "$tag" --dir "$RUNNER_TEMP/database-verify"
+              (cd "$RUNNER_TEMP/database-verify" && sha256sum -c SHA256SUMS)
+              cmp "$RUNNER_TEMP/database-verify/manifest.json" manifest.json
+              cmp "$RUNNER_TEMP/database-verify/SHA256SUMS" SHA256SUMS
+            fi
+            echo "Already published immutable mirror Release: $tag"
+            exit 0
+          fi
+          gh release create "$tag" --draft --target "$GITHUB_SHA" \
+            --title "Vendor-signed $tag" \
+            --notes 'Signed vendor InRelease + exact .deb files + source archives. Verified on matching Ubuntu userspace. Host Ubuntu APT dependencies are not mirrored. Never use these packages on another suite or for silent database-major upgrades.'
+          gh release upload "$tag" ./*
+          mkdir -p "$RUNNER_TEMP/database-verify"
+          gh release download "$tag" --dir "$RUNNER_TEMP/database-verify"
+          (cd "$RUNNER_TEMP/database-verify" && sha256sum -c SHA256SUMS)
+          cmp "$RUNNER_TEMP/database-verify/manifest.json" manifest.json
+          cmp "$RUNNER_TEMP/database-verify/SHA256SUMS" SHA256SUMS
+          gh release edit "$tag" --draft=false
