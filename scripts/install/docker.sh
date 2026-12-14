@@ -66,6 +66,16 @@ for pkg in docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-com
   [[ "$(dpkg-deb -f "${files[0]}" Package)" == "$pkg" ]] || exit 1
   [[ "$(dpkg-deb -f "${files[0]}" Architecture)" == amd64 ]] || exit 1
 done
+# Block downgrades even if the latest Release selection becomes stale.
+for pkg in docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin; do
+  files=("${pkg}"_*.deb)
+  new_version="$(dpkg-deb -f "${files[0]}" Version)"
+  old_version="$(dpkg-query -W -f='${Version}' "$pkg" 2>/dev/null || true)"
+  if [[ -n "$old_version" ]] && dpkg --compare-versions "$new_version" lt "$old_version"; then
+    echo "Downgrade blocked: $pkg $old_version -> $new_version" >&2
+    exit 1
+  fi
+done
 # Abort on unexpected removals. The administrator decides how to resolve conflicts.
 apt-get -s install -y ./*.deb > "$work/apt-plan.txt"
 if grep -q '^Remv ' "$work/apt-plan.txt"; then

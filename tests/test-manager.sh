@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Read-only and rootless smoke tests for the IVPS command dispatcher.
+set -Eeuo pipefail
+cd "$(dirname "$0")/.."
+for file in scripts/ivps.sh scripts/php-global.sh scripts/install/php.sh scripts/install/docker.sh scripts/install/composer.sh scripts/install/system.sh; do
+  bash -n "$file"
+done
+bash scripts/ivps.sh help | grep -F 'self-update' >/dev/null
+bash scripts/ivps.sh list | grep -Fi 'mongodb' >/dev/null
+bash scripts/ivps.sh version | grep -F 'IVPS' >/dev/null
+bash scripts/ivps.sh status php | grep -F 'PHP 8.4' >/dev/null
+bash scripts/php-global.sh status | grep -F 'global PHP' >/dev/null
+# These must fail before invoking any network or apt operation.
+if bash scripts/ivps.sh php extensions 8.9 >/dev/null 2>&1; then
+  echo 'Unsupported PHP branch was accepted' >&2; exit 1
+fi
+if bash scripts/ivps.sh install php 8.2 >/dev/null 2>&1; then
+  echo 'Unsupported PHP version was accepted' >&2; exit 1
+fi
+if bash scripts/ivps.sh install mongodb >/dev/null 2>&1; then
+  echo 'Unavailable MongoDB mirror was accepted' >&2; exit 1
+fi
+if bash scripts/ivps.sh install made-up-package >/dev/null 2>&1; then
+  echo 'Unknown product was accepted' >&2; exit 1
+fi
+echo 'IVPS CLI smoke tests passed'
