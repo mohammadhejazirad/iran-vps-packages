@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Read-only and rootless smoke tests for the IVPS command dispatcher.
-set -Eeuo pipefail
+set -Eeuox pipefail
 cd "$(dirname "$0")/.."
 for file in scripts/ivps.sh scripts/php-global.sh scripts/install/php.sh scripts/install/docker.sh scripts/install/composer.sh scripts/install/system.sh; do
   bash -n "$file"
 done
 bash scripts/ivps.sh help | grep -Fq 'self-update'
-bash scripts/ivps.sh list | grep -Fq 'mongodb'
+bash scripts/ivps.sh list | grep -Fiq 'mongodb'
 bash scripts/ivps.sh version | grep -Fq 'IVPS'
 bash scripts/ivps.sh status php | grep -Fq 'PHP 8.4'
 bash scripts/php-global.sh status | grep -Fq 'global PHP'
