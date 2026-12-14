@@ -1,6 +1,6 @@
 {
   "id": "mariadb",
-  "status": "ubuntu-repo-and-beta-mirror-publisher",
+  "status": "ubuntu-repo",
   "source": "https://mariadb.org/mariadb/all-releases/",
   "versions": [
     "11.8",

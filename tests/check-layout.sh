@@ -7,7 +7,7 @@ for path in README.md SECURITY.md LICENSE .github/workflows/validate.yml \
   scripts/sync/docker.sh scripts/sync/php.sh scripts/sync/composer.sh \
   scripts/install/composer.sh .github/workflows/sync-composer.yml \
   scripts/ivps.sh scripts/menu.sh scripts/install/database.py \
-  scripts/smoke-database.sh catalog/versions.json \
+  scripts/smoke-database.sh data/versions.json \
   .github/workflows/test-database-mirrors.yml .github/workflows/sync-databases.yml \
   docs/fa/installation.md docs/en/installation.md; do
   test -s "$path" || { echo "Missing file: $path" >&2; exit 1; }

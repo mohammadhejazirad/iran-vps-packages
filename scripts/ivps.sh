@@ -5,7 +5,7 @@ umask 022
 REPO=mohammadhejazirad/iran-vps-packages
 BASE=/opt/iran-vps/manager
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-FILES=(scripts/ivps.sh scripts/menu.sh scripts/php-global.sh scripts/doctor.sh scripts/install/php.sh scripts/install/docker.sh scripts/install/composer.sh scripts/install/system.sh scripts/install/database.py catalog/versions.json)
+FILES=(scripts/ivps.sh scripts/menu.sh scripts/php-global.sh scripts/doctor.sh scripts/install/php.sh scripts/install/docker.sh scripts/install/composer.sh scripts/install/system.sh scripts/install/database.py data/versions.json)
 die(){ echo "ivps: $*" >&2; exit 1; }
 usage(){
 cat <<'HELP'
@@ -127,7 +127,7 @@ main(){
       bash "$(file menu.sh)" ;;
     versions)
       [[ "$#" -le 1 ]] || die 'Usage: ivps versions [PRODUCT]'
-      local catalog="$ROOT/../catalog/versions.json"
+      local catalog="$ROOT/../data/versions.json"
       [[ -f "$catalog" ]] || die 'Versions catalog missing; run sudo ivps self-update'
       if [[ "$#" == 1 ]]; then
         jq -er --arg product "$1" '.packages[$product] // empty |

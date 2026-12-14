@@ -1,6 +1,6 @@
 {
   "id": "postgresql",
-  "status": "ubuntu-repo-and-beta-mirror-publisher",
+  "status": "ubuntu-repo",
   "source": "https://www.postgresql.org/download/linux/ubuntu/",
   "versions": [
     "14",

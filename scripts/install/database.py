@@ -118,7 +118,12 @@ def download(url, dest, cap=MAX_META, expected=None):
     class HTTPS(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
             split = urllib.parse.urlsplit(newurl)
-            if split.scheme != "https" or split.hostname not in HOSTS or split.username:
+            if split.scheme != "https" or split.username or not (
+                split.hostname in HOSTS or (
+                    urllib.parse.urlsplit(url).hostname in {"dlm.mariadb.com", "deb.mariadb.org"}
+                    and split.hostname == "storage.googleapis.com"
+                )
+        ):
                 raise ValueError(f"Unexpected download redirect to {split.hostname}")
             return super().redirect_request(req, fp, code, msg, headers, newurl)
 
