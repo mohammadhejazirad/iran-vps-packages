@@ -5,13 +5,17 @@ umask 022
 REPO=mohammadhejazirad/iran-vps-packages
 BASE=/opt/iran-vps/manager
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-FILES=(scripts/ivps.sh scripts/menu.sh scripts/php-global.sh scripts/doctor.sh scripts/install/php.sh scripts/install/docker.sh scripts/install/composer.sh scripts/install/system.sh scripts/install/database.py data/versions.json)
+FILES=(scripts/ivps.sh scripts/menu.sh scripts/php-global.sh scripts/doctor.sh scripts/install/php.sh scripts/install/php-extension.sh scripts/install/docker.sh scripts/install/composer.sh scripts/install/system.sh scripts/install/database.py data/versions.json data/php-extensions.json)
 die(){ echo "ivps: $*" >&2; exit 1; }
 usage(){
 cat <<'HELP'
 ivps [menu] | self-update | list | versions [PRODUCT] | version | doctor | status [php]
 ivps install php 8.4 [--global] | update php 8.4 [--global]
 ivps php use 8.5 | php unset | php extensions 8.4
+ivps php ext catalog | php ext list 8.4
+sudo ivps php ext install redis 8.4 [--restart-fpm]
+sudo ivps php ext update mongodb 8.5 [--restart-fpm]
+sudo ivps php ext disable redis 8.4 | php ext enable redis 8.4
 ivps install docker | update docker --allow-service-restart
 ivps install composer [stable|lts] | update composer [stable|lts]
 ivps install|update postgresql {14|16|18|19} | mariadb {11.8|12.3}
@@ -167,6 +171,9 @@ main(){
         unset)
           [[ "$#" == 0 ]] || die 'Unexpected arguments'
           root_required; bash "$(file php-global.sh)" unset ;;
+        ext|extension)
+          [[ "$#" -gt 0 ]] || die 'Usage: ivps php ext {catalog|list|install|update|enable|disable}'
+          bash "$(file install/php-extension.sh)" "$@" ;;
         extensions)
           [[ "$#" == 1 ]] && minor_ok "$1" || die 'Usage: ivps php extensions VERSION'
           bin="/opt/iran-vps/php/$1/current/bin/php"
@@ -179,6 +186,9 @@ main(){
       [[ "$#" -ge 1 ]] || die 'Specify product'
       name="$1"; shift
       case "$name" in
+        php-ext|php-extension)
+          [[ "$#" -ge 2 ]] || die 'Usage: ivps install|update php-ext NAME PHP_MINOR [OPTIONS]'
+          bash "$(file install/php-extension.sh)" "$action" "$@" ;;
         php)
           [[ "$#" -ge 1 ]] || die 'Specify PHP minor'
           minor="$1"; shift

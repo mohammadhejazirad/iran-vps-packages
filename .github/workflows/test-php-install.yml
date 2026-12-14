@@ -47,7 +47,7 @@ jobs:
           test "$("$bin" -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')" = "$PHP_MINOR"
           systemctl is-active --quiet "$service"
           "$bin" -m | tee "$RUNNER_TEMP/php-modules.txt"
-          for ext in mbstring PDO pdo_mysql pdo_pgsql pdo_sqlite gd intl zip curl xml; do
+          for ext in mbstring PDO pdo_mysql pdo_pgsql pdo_sqlite gd intl zip curl xml soap xsl gmp bz2 ftp calendar shmop sysvmsg sysvsem sysvshm; do
             grep -Fxi "$ext" "$RUNNER_TEMP/php-modules.txt"
           done
           "$bin" -v

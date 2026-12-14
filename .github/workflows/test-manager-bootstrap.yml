@@ -7,6 +7,7 @@ on:
       - .github/workflows/test-manager-bootstrap.yml
       - scripts/ivps.sh
       - scripts/menu.sh
+      - data/php-extensions.json
       - data/versions.json
       - scripts/php-global.sh
       - scripts/install/**
@@ -71,6 +72,7 @@ jobs:
           command -v ivps
           ivps version
           ivps list
+          ivps php ext catalog
           ivps status php
           if ivps php use 8.9 >"$RUNNER_TEMP/invalid.out" 2>&1; then
             echo "Invalid PHP version was accepted" >&2

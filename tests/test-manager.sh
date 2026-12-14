@@ -8,6 +8,13 @@ done
 bash scripts/ivps.sh help | grep -F 'self-update' >/dev/null
 bash scripts/ivps.sh versions | grep -F 'postgresql' >/dev/null
 bash scripts/ivps.sh versions postgresql | grep -F '19' >/dev/null
+bash scripts/ivps.sh php ext catalog | grep -F 'mongodb' >/dev/null
+bash scripts/ivps.sh php ext catalog | grep -F 'redis' >/dev/null
+bash scripts/ivps.sh php ext help | grep -F 'php ext install' >/dev/null
+if bash scripts/ivps.sh php ext catalog extra >/dev/null 2>&1; then
+  echo 'Unexpected extension catalog argument was accepted' >&2
+  exit 1
+fi
 bash scripts/ivps.sh versions mariadb | grep -F '12.3' >/dev/null
 bash scripts/ivps.sh versions nginx | grep -F 'stable' >/dev/null
 # Confirm a zero-argument invocation genuinely presents the interactive menu.

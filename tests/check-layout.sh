@@ -7,6 +7,9 @@ for path in README.md SECURITY.md LICENSE .github/workflows/validate.yml \
   scripts/sync/docker.sh scripts/sync/php.sh scripts/sync/composer.sh \
   scripts/install/composer.sh .github/workflows/sync-composer.yml \
   scripts/ivps.sh scripts/menu.sh scripts/install/database.py \
+  scripts/install/php-extension.sh scripts/sync/pecl.py \
+  data/php-extensions.json .github/workflows/sync-pecl-extensions.yml \
+  .github/workflows/test-pecl-source.yml docs/fa/php-extensions.md \
   scripts/smoke-database.sh data/versions.json \
   .github/workflows/test-database-mirrors.yml .github/workflows/sync-databases.yml \
   docs/fa/installation.md docs/en/installation.md; do

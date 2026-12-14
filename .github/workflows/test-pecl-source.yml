@@ -1,0 +1,43 @@
+name: Test PECL mirror source and PHP 8.3 ABI
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/test-pecl-source.yml
+      - .github/workflows/sync-pecl-extensions.yml
+      - scripts/sync/pecl.py
+      - scripts/install/php-extension.sh
+      - tests/smoke-pecl-source.sh
+      - data/php-extensions.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-test:
+    if: github.repository == 'mohammadhejazirad/iran-vps-packages' && github.actor == 'mohammadhejazirad' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        name: [redis, mongodb, imagick, apcu, igbinary, msgpack, xdebug, pcov]
+    name: PECL ${{ matrix.name }} verified PHP 8.3 build
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Fetch stable upstream source and validate archive and package.xml
+        env:
+          EXT: ${{ matrix.name }}
+        run: |
+          set -Eeuo pipefail
+          python3 scripts/sync/pecl.py "$EXT" --out "$RUNNER_TEMP/pecl"
+      - name: Build and load using Ubuntu PHP 8.3 development headers
+        env:
+          EXT: ${{ matrix.name }}
+        run: |
+          set -Eeuo pipefail
+          bash tests/smoke-pecl-source.sh "$EXT" "$RUNNER_TEMP/pecl"
