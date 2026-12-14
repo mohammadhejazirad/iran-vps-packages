@@ -24,6 +24,25 @@ file(){ [[ -f "$ROOT/$1" ]] || die "Missing CLI script $1. Run self-update."; ec
 minor_ok(){ [[ "$1" =~ ^8\.(3|4|5)$ ]]; }
 system_ok(){ case "$1" in nginx|mysql|mariadb|postgresql|redis|nodejs|golang|rust|git|certbot) return 0;; *) return 1;; esac; }
 db_ok(){ case "$1" in mysql|mariadb|postgresql|redis) return 0;; *) return 1;; esac; }
+list_packages(){
+cat <<'PACKAGES'
+PRODUCT      SOURCE                           STATUS
+php          signed PHP.net GitHub Release    beta; Ubuntu 24.04 amd64
+docker       signed vendor GitHub Release     beta; Ubuntu 24.04 amd64
+composer     original PHAR GitHub Release     beta; Ubuntu 24.04 amd64
+nginx        Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
+mysql        Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
+mariadb      Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
+postgresql   Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
+redis        Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
+nodejs       Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
+golang       Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
+rust         Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
+git          Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
+certbot      Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
+mongodb      no verified IVPS mirror          unsupported: install intentionally refused
+PACKAGES
+}
 self_update(){
   root_required
   for cmd in curl jq flock sha256sum mktemp; do command -v "$cmd" >/dev/null || die "Missing $cmd"; done
@@ -95,7 +114,8 @@ main(){
   local action="${1:-help}" name minor flag channel
   [[ "$#" == 0 ]] || shift
   case "$action" in
-    help|-h|--help|list) usage ;;
+    help|-h|--help) usage ;;
+    list) list_packages ;;
     version) echo "IVPS manager: $(readlink "$BASE/current" 2>/dev/null || echo standalone)" ;;
     doctor) bash "$(file doctor.sh)" "$@" ;;
     self-update|self-install)
@@ -107,7 +127,7 @@ main(){
       if [[ "$name" == php || "$name" == all ]]; then
         for minor in 8.3 8.4 8.5; do
           bin="/opt/iran-vps/php/$minor/current/bin/php"
-          if [[ -x "$bin" ]]; then "$bin" -v | head -n 1
+          if [[ -x "$bin" ]]; then "$bin" -r 'echo "PHP ", PHP_VERSION, PHP_EOL;'
           else echo "PHP $minor: not installed"; fi
         done
         bash "$(file php-global.sh)" status

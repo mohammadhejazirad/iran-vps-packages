@@ -6,6 +6,8 @@
 
 ## پیش‌نیاز
 
+مدیریت‌کننده عمومی این پروژه پس از نصب با دستور `ivps` در دسترس قرار می‌گیرد. [راهنمای کامل مدیر نصب/آپدیت](lifecycle.md). برای نصب CLI، ابتدا فایل `scripts/ivps.sh` شاخه اصلی را دانلود و با `bash -n` بررسی کنید، سپس `sudo bash /tmp/ivps.sh self-update` را اجرا کنید. پشتیبانی نصب Mirrorهای اصلی هنوز Ubuntu 24.04 amd64 است، نه هر سه نسخه Ubuntu.
+
 - Ubuntu Server **24.04** با معماری **amd64** برای بسته‌های Mirror شده Docker و PHP.
 - اتصال به `api.github.com`، `raw.githubusercontent.com` و **فایل واقعی GitHub Releases**. دسترسی به صفحه GitHub به‌تنهایی کافی نیست.
 - `curl`، `jq`، `ca-certificates`، `dpkg-deb` و `sha256sum` (از Mirror معمول Ubuntu نصب کنید).
@@ -14,7 +16,7 @@
 نصب پیش‌نیازها از Mirror فعلی Ubuntu:
 
 ```bash
-sudo apt-get update && sudo apt-get install -y ca-certificates curl jq coreutils util-linux
+sudo apt-get update && sudo apt-get install -y ca-certificates curl jq gnupg coreutils util-linux
 ```
 
 ## Docker Engine + Compose + Buildx

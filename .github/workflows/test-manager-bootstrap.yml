@@ -1,0 +1,82 @@
+name: Verify public IVPS CLI bootstrap on Ubuntu 22/24/26
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/test-manager-bootstrap.yml
+      - scripts/ivps.sh
+      - scripts/php-global.sh
+      - scripts/install/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ivps-bootstrap-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    name: CLI bootstrap (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04]
+    steps:
+      - name: Checkout pinned GitHub Action
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Check actual Ubuntu release
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          . /etc/os-release
+          test "$ID" = ubuntu
+          case "$VERSION_ID" in 22.04|24.04|26.04) ;; *) exit 1 ;; esac
+          printf 'Bootstrap target %s arch=%s\n' "$PRETTY_NAME" "$(dpkg --print-architecture)"
+      - name: Download the publicly available main entrypoint
+        shell: bash
+        env:
+          REF_SHA: ${{ github.sha }}
+        run: |
+          set -Eeuo pipefail
+          curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fLSs \
+            --retry 4 --connect-timeout 20 --max-time 120 \
+            "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/ivps.sh" \
+            -o "$RUNNER_TEMP/ivps-main.sh"
+          bash -n "$RUNNER_TEMP/ivps-main.sh"
+          curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fLSs \
+            --retry 4 --connect-timeout 20 --max-time 120 \
+            "https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/$REF_SHA/scripts/ivps.sh" \
+            -o "$RUNNER_TEMP/ivps.sh"
+          cmp scripts/ivps.sh "$RUNNER_TEMP/ivps.sh"
+          bash -n "$RUNNER_TEMP/ivps.sh"
+      - name: Install public IVPS CLI on disposable test VM and verify basic commands
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          if ! command -v jq >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends jq
+          fi
+          sudo GH_TOKEN="$GH_TOKEN" bash "$RUNNER_TEMP/ivps.sh" self-update
+          command -v ivps
+          ivps version
+          ivps list
+          ivps status php
+          if ivps php use 8.9 >"$RUNNER_TEMP/invalid.out" 2>&1; then
+            echo "Invalid PHP version was accepted" >&2
+            exit 1
+          fi
+          test -x /usr/local/bin/ivps
+          test -L /opt/iran-vps/manager/current
+          (cd /opt/iran-vps/manager/current && sha256sum -c SHA256SUMS)
+          sudo GH_TOKEN="$GH_TOKEN" ivps self-update
+          ivps version
+          (cd /opt/iran-vps/manager/current && sha256sum -c SHA256SUMS)
+          echo "Public IVPS bootstrap succeeded for $(. /etc/os-release; echo "$VERSION_ID")"

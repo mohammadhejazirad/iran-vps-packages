@@ -6,6 +6,23 @@
 
 ## فارسی
 
+### نصب مدیریت‌کننده IVPS از شاخه اصلی (main)
+
+برای دریافت اسکریپت نصب و آپدیت برنامه‌ها، ابتدا ابزار CLI عمومی را نصب کنید:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends ca-certificates curl jq gnupg coreutils util-linux
+curl -fsSLo /tmp/ivps.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/ivps.sh
+bash -n /tmp/ivps.sh && sudo bash /tmp/ivps.sh self-update
+ivps version
+ivps list
+ivps status php
+```
+
+برای نمونه: `sudo ivps install php 8.4 --global` یا `sudo ivps update php 8.4`. برای ارتقای CLI در آینده: `sudo ivps self-update`. **فایل دانلودشده را پیش از اجرای sudo بازبینی کنید.** در حال حاضر نصب‌کننده‌های Mirror اختصاصی PHP، Docker و Composer فقط روی **Ubuntu 24.04 amd64** پشتیبانی آزمایشی دارند؛ نصب و آپدیت از APT بر اساس نسخه مخازن تنظیم‌شده سرور برای سه نسخه Ubuntu در دسترس است. [راهنمای عملیات](docs/fa/lifecycle.md).
+
+
 ### الزام پشتیبانی از سه نسخه Ubuntu Server
 
 **هدف الزامی پروژه:** همه ابزارهای نصب، آپدیت و مدیریت نسخه برای هر سه نسخه **Ubuntu Server 22.04 LTS، 24.04 LTS و 26.04 LTS** باید پیاده‌سازی و به‌صورت مستقل تست شوند. هیچ محصولی نباید قبل از موفقیت تست نصب تمیز، نصب مجدد، آپدیت، اجرای سرویس و سناریوهای خرابی روی هر سه نسخه «پشتیبانی کامل» یا «آماده Production» اعلام شود.
@@ -112,6 +129,21 @@ iran-vps-packages/
 فایل‌های Releases به Redirect و CDNهای GitHub وابسته‌اند. اگر روی VPS ایران بسته‌ها دریافت نشدند، باید از سیستم قابل‌دسترسی دیگری دانلود و با هش تطبیق داده شوند. این پروژه راه عبور از محدودیت شبکه را تضمین نمی‌کند. نرم‌افزارها مجوز مستقل خود را دارند و هرگونه بازتوزیع باید با مجوزهای آن‌ها سازگار باشد.
 
 ## English
+
+### Install the public IVPS lifecycle manager from main
+
+```bash
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends ca-certificates curl jq gnupg coreutils util-linux
+curl -fsSLo /tmp/ivps.sh https://raw.githubusercontent.com/mohammadhejazirad/iran-vps-packages/main/scripts/ivps.sh
+bash -n /tmp/ivps.sh && sudo bash /tmp/ivps.sh self-update
+ivps version
+ivps list
+ivps status php
+```
+
+Review the downloaded script before running it with sudo. Later run `sudo ivps self-update`. The current mirror-backed PHP/Docker/Composer installers remain **Ubuntu 24.04 amd64 beta**; distro-APT profiles use the Ubuntu repository versions available on the host. See [installation and version management](docs/fa/lifecycle.md) and [OS compatibility requirements](docs/en/support-policy.md).
+
 
 ### Required three-version Ubuntu Server compatibility
 

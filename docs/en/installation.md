@@ -6,12 +6,14 @@
 
 ## Prerequisites
 
+The public `ivps` command is installed using `scripts/ivps.sh self-update` from the default branch. The current mirror-backed PHP/Docker/Composer profiles still target Ubuntu 24.04 amd64; Ubuntu 22.04 and 26.04 are project requirements, **not certified mirror install targets yet**. See [the project support policy](support-policy.md).
+
 - **Ubuntu Server 24.04 amd64** for release-backed Docker and PHP.
 - Access to `api.github.com`, `raw.githubusercontent.com`, and **the actual GitHub Release asset redirect hosts**.
 - Working normal Ubuntu APT mirrors for base dependencies, sudo, and free disk space.
 
 ```bash
-sudo apt-get update && sudo apt-get install -y ca-certificates curl jq coreutils util-linux
+sudo apt-get update && sudo apt-get install -y ca-certificates curl jq gnupg coreutils util-linux
 ```
 
 ## Docker Engine, Compose, Buildx
