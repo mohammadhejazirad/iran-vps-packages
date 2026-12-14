@@ -90,8 +90,8 @@ metadata="$(jq -er --arg n "$name" '.extensions[$n] // empty' "$CATALOG")" ||
   die "Unlisted PHP extension $name; see ivps php ext catalog"
 tier="$(jq -r '.tier' <<< "$metadata")"
 [[ "$tier" != experimental ]] || die "Experimental module $name is gated until build tests pass"
-[[ "$tier" != development || "$allow_dev" == yes ]] ||
-  die "$name is a developer extension; explicitly pass --allow-dev"
+[[ "$tier" != development || "$allow_dev" == yes || "$action" == disable ]] ||
+  die "$name is a developer extension; explicitly pass --allow-dev to install or enable"
 kind="$(jq -r '.kind' <<< "$metadata")"
 [[ "$kind" == zend || "$kind" == extension ]] || die 'Invalid loader type'
 loader=extension
@@ -106,10 +106,29 @@ is_owned(){
 }
 restart_fpm(){
   if [[ "$restart" == yes ]]; then
-    systemctl restart "ivps-php${minor/./}" ||
-      die "Failed to restart PHP-FPM for PHP $minor"
-    systemctl is-active --quiet "ivps-php${minor/./}" ||
-      die 'PHP-FPM service is not active'
+    if ! systemctl restart "ivps-php${minor/./}" ||
+       ! systemctl is-active --quiet "ivps-php${minor/./}"; then
+      # Preserve the last known working module/INI when an update fails.
+      if [[ "$action" == install || "$action" == update ]]; then
+        if [[ -n "${previous:-}" ]]; then
+          ln -s "$previous" "$extroot/.fpm-rollback.$"
+          mv -Tf "$extroot/.fpm-rollback.$" "$current"
+        else
+          rm -f -- "$current"
+        fi
+        if [[ "${hadini:-no}" == yes ]]; then
+          printf '%s\n' "$oldini" > "$ini"
+        else
+          rm -f -- "$ini"
+        fi
+      elif [[ "$action" == disable && -f "$disabled" ]]; then
+        mv -Tf "$disabled" "$ini"
+      elif [[ "$action" == enable && -f "$ini" ]]; then
+        mv -Tf "$ini" "$disabled"
+      fi
+      systemctl restart "ivps-php${minor/./}" || true
+      die "PHP-FPM restart failed; IVPS restored the prior INI and module selection"
+    fi
   else
     printf 'FPM not restarted; activate later: sudo systemctl restart ivps-php%s\n' "${minor/./}"
   fi
