@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Read-only and rootless smoke tests for the IVPS command dispatcher.
-set -Eeuox pipefail
+set -Eeuxo pipefail
 cd "$(dirname "$0")/.."
 for file in scripts/ivps.sh scripts/php-global.sh scripts/install/php.sh scripts/install/docker.sh scripts/install/composer.sh scripts/install/system.sh; do
   bash -n "$file"
