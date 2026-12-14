@@ -1,0 +1,62 @@
+name: Test IVPS PHP extension install from mirrored GitHub Releases
+
+on:
+  workflow_run:
+    workflows: ["Mirror verified stable PECL extension sources"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ivps-php-extension-smoke-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  install-smoke:
+    if: github.repository == 'mohammadhejazirad/iran-vps-packages' && (github.actor == 'mohammadhejazirad' || github.event.workflow_run.actor.login == 'mohammadhejazirad') && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    strategy:
+      fail-fast: false
+      matrix:
+        minor: ['8.3', '8.4', '8.5']
+    runs-on: ubuntu-24.04
+    timeout-minutes: 115
+    name: PECL Redis/MongoDB/Imagick on IVPS PHP ${{ matrix.minor }}
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install official IVPS PHP and FPM
+        env:
+          PHP_MINOR: ${{ matrix.minor }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends jq curl gnupg xz-utils
+          sudo PHP_MINOR="$PHP_MINOR" GH_TOKEN="$GH_TOKEN" bash scripts/install/php.sh
+      - name: Install mirrored PECL extensions using exact IVPS PHP ABI
+        env:
+          PHP_MINOR: ${{ matrix.minor }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          php="/opt/iran-vps/php/$PHP_MINOR/current/bin/php"
+          for name in redis mongodb imagick; do
+            sudo GH_TOKEN="$GH_TOKEN" bash scripts/install/php-extension.sh install "$name" "$PHP_MINOR"
+            "$php" -r 'exit(extension_loaded($argv[1]) ? 0 : 1);' "$name"
+          done
+          # Repeated install must remain idempotent.
+          sudo GH_TOKEN="$GH_TOKEN" bash scripts/install/php-extension.sh install redis "$PHP_MINOR"
+          sudo bash scripts/install/php-extension.sh disable redis "$PHP_MINOR"
+          if "$php" -r 'exit(extension_loaded("redis") ? 0 : 1);'; then
+            echo "Redis remained loaded after disabling managed INI" >&2
+            exit 1
+          fi
+          sudo bash scripts/install/php-extension.sh enable redis "$PHP_MINOR" --restart-fpm
+          "$php" -r 'exit(extension_loaded("redis") ? 0 : 1);'
+          systemctl is-active --quiet "ivps-php${PHP_MINOR/./}"
+          "$php" -m

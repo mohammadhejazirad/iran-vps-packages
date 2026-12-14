@@ -83,6 +83,52 @@ choose_version() {
     *) return 1 ;;
   esac
 }
+php_extension_menu() {
+  printf '\nPHP Extensions (PECL snapshots, compiled per PHP version)\n'
+  printf '  1) List available modules  2) List active modules\n'
+  printf '  3) Install extension      4) Update extension\n'
+  printf '  5) Enable extension       6) Disable extension\n'
+  printf '  0) Back\n'
+  local choice minor ext opts=() answer
+  read -r -p 'Choose: ' choice || return 0
+  case "$choice" in
+    0) return 0 ;;
+    1) bash "$HERE/ivps.sh" php ext catalog; return 0 ;;
+    2|3|4|5|6) ;;
+    *) printf 'Invalid choice.\n'; return 0 ;;
+  esac
+  printf 'PHP version: 1) 8.5  2) 8.4  3) 8.3\n'
+  read -r -p 'Choose: ' answer || return 0
+  case "$answer" in
+    1) minor=8.5 ;; 2) minor=8.4 ;; 3) minor=8.3 ;;
+    *) printf 'Invalid version.\n'; return 0 ;;
+  esac
+  if [[ "$choice" == 2 ]]; then
+    bash "$HERE/ivps.sh" php ext list "$minor"
+    return 0
+  fi
+  bash "$HERE/ivps.sh" php ext catalog
+  read -r -p 'Extension name (e.g. redis or mongodb): ' ext || return 0
+  [[ "$ext" =~ ^[a-z][a-z0-9_]{1,39}$ ]] || {
+    printf 'Invalid extension name.\n'
+    return 0
+  }
+  printf 'Restart PHP-FPM after the change? This can interrupt requests. [y/N]: '
+  read -r answer || return 0
+  if [[ "$answer" == y || "$answer" == Y ]]; then opts+=(--restart-fpm); fi
+  if [[ "$ext" == xdebug || "$ext" == pcov ]]; then
+    printf 'Developer-only module; use it on a non-production system. Allow? [y/N]: '
+    read -r answer || return 0
+    [[ "$answer" == y || "$answer" == Y ]] || return 0
+    opts+=(--allow-dev)
+  fi
+  case "$choice" in
+    3) call_ivps php ext install "$ext" "$minor" "${opts[@]}" ;;
+    4) call_ivps php ext update "$ext" "$minor" "${opts[@]}" ;;
+    5) call_ivps php ext enable "$ext" "$minor" "${opts[@]}" ;;
+    6) call_ivps php ext disable "$ext" "$minor" "${opts[@]}" ;;
+  esac
+}
 menu_action() {
   local operation="$1" product version
   product="$(choose_product)" || return 0
@@ -151,6 +197,7 @@ while true; do
   printf '  5) Global PHP version        نسخه سراسری PHP\n'
   printf '  6) Doctor                    عیب‌یابی\n'
   printf '  7) Self-update IVPS          آپدیت ابزار\n'
+  printf '  8) PHP extensions            اکستنشن‌های PHP\n'
   printf '  0) Exit\n\n'
   selection=''
   read -r -p 'Select: ' selection || exit 0
@@ -172,6 +219,7 @@ while true; do
       esac ;;
     6) call_ivps doctor ;;
     7) call_ivps self-update ;;
+    8) php_extension_menu ;;
     0) exit 0 ;;
     *) printf 'Invalid selection.\n' ;;
   esac

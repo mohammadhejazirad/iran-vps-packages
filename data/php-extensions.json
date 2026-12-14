@@ -1,0 +1,200 @@
+{
+  "schema": 1,
+  "reviewed_at": "2026-12-14",
+  "php_branches": [
+    "8.3",
+    "8.4",
+    "8.5"
+  ],
+  "ubuntu_mirror_build": "24.04",
+  "architecture": "amd64",
+  "upstream": {
+    "kind": "PECL stable-only source archive",
+    "url": "https://pecl.php.net",
+    "signature": "PECL archives have no independent GPG signature; pinned SHA256 is recorded after upstream HTTPS download and smoke verification."
+  },
+  "builtin": {
+    "installed_by_default": [
+      "PDO",
+      "pdo_mysql",
+      "pdo_pgsql",
+      "pdo_sqlite",
+      "mysqli",
+      "sqlite3",
+      "curl",
+      "openssl",
+      "mbstring",
+      "intl",
+      "zip",
+      "gd",
+      "bcmath",
+      "xml",
+      "sockets",
+      "pcntl",
+      "exif",
+      "sodium",
+      "opcache"
+    ],
+    "optional_compile": [
+      "soap",
+      "xsl",
+      "gmp",
+      "bz2",
+      "ftp",
+      "gettext",
+      "ldap",
+      "tidy",
+      "calendar",
+      "shmop",
+      "sysvmsg",
+      "sysvsem",
+      "sysvshm"
+    ],
+    "note": "Compiled-in extensions are not PECL packages. Missing built-in modules require a controlled rebuild of official PHP source with their dependencies."
+  },
+  "extensions": {
+    "redis": {
+      "deps": [],
+      "kind": "extension",
+      "tier": "priority",
+      "purpose": "Redis / Valkey client for Laravel Horizon, cache, queues",
+      "requires": []
+    },
+    "mongodb": {
+      "deps": [
+        "libssl-dev",
+        "libcurl4-openssl-dev",
+        "libzstd-dev"
+      ],
+      "kind": "extension",
+      "tier": "priority",
+      "purpose": "MongoDB PHP driver (distinct from MongoDB database server)",
+      "requires": []
+    },
+    "imagick": {
+      "deps": [
+        "libmagickwand-dev"
+      ],
+      "kind": "extension",
+      "tier": "priority",
+      "purpose": "ImageMagick image conversion / resizing",
+      "requires": []
+    },
+    "apcu": {
+      "deps": [],
+      "kind": "extension",
+      "tier": "priority",
+      "purpose": "Local in-process APCu cache",
+      "requires": []
+    },
+    "igbinary": {
+      "deps": [],
+      "kind": "extension",
+      "tier": "priority",
+      "purpose": "Compact serialization for Redis and Memcached",
+      "requires": []
+    },
+    "msgpack": {
+      "deps": [],
+      "kind": "extension",
+      "tier": "priority",
+      "purpose": "MessagePack serialization",
+      "requires": []
+    },
+    "xdebug": {
+      "deps": [],
+      "kind": "zend",
+      "tier": "development",
+      "purpose": "Interactive debugger and profiling; not recommended on production",
+      "requires": []
+    },
+    "pcov": {
+      "deps": [],
+      "kind": "extension",
+      "tier": "development",
+      "purpose": "Code coverage for test environments",
+      "requires": []
+    },
+    "yaml": {
+      "deps": [
+        "libyaml-dev"
+      ],
+      "kind": "extension",
+      "tier": "optional",
+      "purpose": "YAML serialization",
+      "requires": []
+    },
+    "amqp": {
+      "deps": [
+        "librabbitmq-dev"
+      ],
+      "kind": "extension",
+      "tier": "optional",
+      "purpose": "RabbitMQ AMQP protocol",
+      "requires": []
+    },
+    "memcached": {
+      "deps": [
+        "libmemcached-dev",
+        "zlib1g-dev"
+      ],
+      "kind": "extension",
+      "tier": "optional",
+      "purpose": "Memcached client",
+      "requires": []
+    },
+    "ssh2": {
+      "deps": [
+        "libssh2-1-dev"
+      ],
+      "kind": "extension",
+      "tier": "optional",
+      "purpose": "SSH2 / SFTP client",
+      "requires": []
+    },
+    "rdkafka": {
+      "deps": [
+        "librdkafka-dev"
+      ],
+      "kind": "extension",
+      "tier": "optional",
+      "purpose": "Kafka client with librdkafka",
+      "requires": []
+    },
+    "uuid": {
+      "deps": [
+        "uuid-dev"
+      ],
+      "kind": "extension",
+      "tier": "optional",
+      "purpose": "UUID libuuid bindings",
+      "requires": []
+    },
+    "mailparse": {
+      "deps": [],
+      "kind": "extension",
+      "tier": "optional",
+      "purpose": "RFC822 MIME mail parser",
+      "requires": [
+        "mbstring"
+      ]
+    },
+    "protobuf": {
+      "deps": [],
+      "kind": "extension",
+      "tier": "optional",
+      "purpose": "Protocol Buffers native serialization",
+      "requires": []
+    },
+    "grpc": {
+      "deps": [
+        "zlib1g-dev",
+        "libssl-dev"
+      ],
+      "kind": "extension",
+      "tier": "experimental",
+      "purpose": "gRPC C extension (resource-heavy build); separately tested before enabling",
+      "requires": []
+    }
+  }
+}

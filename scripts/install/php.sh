@@ -143,7 +143,7 @@ deps=(
   libxml2-dev libssl-dev libcurl4-openssl-dev libsqlite3-dev
   libonig-dev libzip-dev libicu-dev libpq-dev
   libpng-dev libjpeg-dev libfreetype6-dev libreadline-dev
-  libargon2-dev libsodium-dev
+  libargon2-dev libsodium-dev libxslt1-dev libgmp-dev libbz2-dev
 )
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
@@ -177,6 +177,9 @@ configure_opts=(
   --with-sqlite3 --with-pdo-sqlite
   --enable-gd --with-jpeg --with-freetype
   --with-readline --with-password-argon2 --with-sodium
+  --enable-soap --with-xsl --with-gmp --with-bz2
+  --enable-ftp --enable-calendar --enable-shmop
+  --enable-sysvmsg --enable-sysvsem --enable-sysvshm
 )
 # PHP 8.5 has built-in OPcache: --enable-opcache is removed.
 [[ "$PHP_MINOR" == 8.5 ]] || configure_opts+=(--enable-opcache)
@@ -189,7 +192,7 @@ test -x "$prefix/bin/php"
 test -x "$prefix/sbin/php-fpm"
 [[ "$("$prefix/bin/php" -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')" == "$PHP_MINOR" ]] || exit 1
 "$prefix/bin/php" -m > "$work/modules"
-for ext in curl mbstring xml zip bcmath intl mysqli pdo_mysql pdo_pgsql pdo_sqlite gd openssl; do
+for ext in curl mbstring xml zip bcmath intl mysqli pdo_mysql pdo_pgsql pdo_sqlite gd openssl soap xsl gmp bz2 ftp calendar shmop sysvmsg sysvsem sysvshm; do
   grep -Fxi "$ext" "$work/modules" >/dev/null || {
     echo "Missing required official-source PHP extension: $ext" >&2; exit 1;
   }
@@ -197,6 +200,29 @@ done
 
 install -d -m 0755 "$prefix/etc/conf.d" /etc/iran-vps/php/"$PHP_MINOR"
 cp php.ini-production "$prefix/etc/php.ini"
+
+# Preserve IVPS-managed PECL extension activation across same-PHP-minor PATCH
+# upgrades. Reject the new PHP patch before activation if any module fails its
+# ABI/load check. Never copy or replace unmanaged INI entries.
+old_release="$(readlink -f "$root/current" 2>/dev/null || true)"
+if [[ -n "$old_release" && -d "$old_release/etc/conf.d" ]]; then
+  for source_ini in "$old_release"/etc/conf.d/20-ivps-*.ini; do
+    [[ -f "$source_ini" && ! -L "$source_ini" ]] || continue
+    grep -Fxq '; managed-by: iran-vps-packages php-ext' "$source_ini" || continue
+    destination="$prefix/etc/conf.d/$(basename "$source_ini")"
+    [[ ! -e "$destination" && ! -L "$destination" ]] || {
+      echo "Conflicting extension INI on PHP patch update: $destination" >&2; exit 1;
+    }
+    install -m 0644 "$source_ini" "$destination"
+    ext_name="$(basename "$source_ini")"
+    ext_name="${ext_name#20-ivps-}"
+    ext_name="${ext_name%.ini}"
+    "$prefix/bin/php" -r 'exit(extension_loaded($argv[1]) ? 0 : 1);' "$ext_name" || {
+      echo "Extension $ext_name fails on PHP patch $PHP_VERSION; previous PHP kept active" >&2
+      exit 1
+    }
+  done
+fi
 if [[ "$PHP_MINOR" != 8.5 ]]; then
   printf '\\n; Load official OPcache extension\\nzend_extension=opcache\\n' >> "$prefix/etc/php.ini"
 fi

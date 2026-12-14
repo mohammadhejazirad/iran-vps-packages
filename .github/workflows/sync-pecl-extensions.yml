@@ -1,0 +1,127 @@
+name: Mirror verified stable PECL extension sources
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sync-pecl-extensions.yml
+      - scripts/sync/pecl.py
+      - scripts/install/php-extension.sh
+      - tests/smoke-pecl-source.sh
+      - data/php-extensions.json
+  schedule:
+    - cron: '53 5 * * 3'
+  workflow_dispatch:
+    inputs:
+      extension:
+        description: One named extension, or all allowlisted non-experimental extensions
+        type: choice
+        options: [all, redis, mongodb, imagick, apcu, igbinary, msgpack, xdebug, pcov, yaml, amqp, memcached, ssh2, rdkafka, uuid, mailparse, protobuf]
+        default: all
+      verify_existing:
+        description: Re-download and revalidate immutable already-published releases
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ivps-signed-source-pecl-publisher
+  cancel-in-progress: false
+
+jobs:
+  select:
+    if: github.repository == 'mohammadhejazirad/iran-vps-packages' && github.actor == 'mohammadhejazirad' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      include: ${{ steps.pick.outputs.include }}
+    steps:
+      - name: Choose only reviewed stable PECL extension names
+        id: pick
+        shell: bash
+        env:
+          REQUESTED: ${{ inputs.extension }}
+        run: |
+          set -Eeuo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          available = ('redis','mongodb','imagick','apcu','igbinary','msgpack',
+                       'xdebug','pcov','yaml','amqp','memcached','ssh2','rdkafka',
+                       'uuid','mailparse','protobuf')
+          requested = os.environ.get('REQUESTED') or 'all'
+          if requested not in available and requested != 'all':
+              raise SystemExit('Unknown extension; refuse arbitrary code execution')
+          names = available if requested == 'all' else (requested,)
+          print('include=' + json.dumps([{'name': n} for n in names], separators=(',',':')))
+          PY
+  mirror:
+    needs: select
+    if: needs.select.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include: ${{ fromJSON(needs.select.outputs.include) }}
+    name: PECL ${{ matrix.name }} (stable source + PHP ABI smoke)
+    steps:
+      - name: Checkout reviewed publisher
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Fetch upstream stable PECL tarball, validate package.xml and hash
+        env:
+          EXT: ${{ matrix.name }}
+        run: |
+          set -Eeuo pipefail
+          python3 scripts/sync/pecl.py "$EXT" --out "$RUNNER_TEMP/pecl"
+      - name: Build and verify extension on PHP 8.3 with official ABI tools
+        env:
+          EXT: ${{ matrix.name }}
+        run: |
+          set -Eeuo pipefail
+          bash tests/smoke-pecl-source.sh "$EXT" "$RUNNER_TEMP/pecl"
+      - name: Publish immutable source snapshot, only after successful native compilation
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERIFY_EXISTING: ${{ inputs.verify_existing == true && 'true' || 'false' }}
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/pecl"
+          tag="$(jq -er '.release_tag' manifest.json)"
+          [[ "$tag" =~ ^pecl-[a-z][a-z0-9_]+-[0-9]+([.][0-9]+){1,3}$ ]]
+          tarball="$(jq -er '.filename' manifest.json)"
+          [[ -f "$tarball" ]]
+          sha256sum -c SHA256SUMS
+          if draft="$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            [[ "$draft" == false ]] || {
+              echo "::error::Existing incomplete draft: $tag. Inspect before deleting or retrying."
+              exit 1
+            }
+            if [[ "$VERIFY_EXISTING" == true ]]; then
+              mkdir -p "$RUNNER_TEMP/pecl-verify"
+              gh release download "$tag" --dir "$RUNNER_TEMP/pecl-verify"
+              (cd "$RUNNER_TEMP/pecl-verify" && sha256sum -c SHA256SUMS)
+              cmp "$RUNNER_TEMP/pecl-verify/SHA256SUMS" SHA256SUMS
+              cmp "$RUNNER_TEMP/pecl-verify/manifest.json" manifest.json
+            fi
+            echo "Immutable source Release already exists: $tag"
+            exit 0
+          fi
+          gh release create "$tag" --draft --target "$GITHUB_SHA" \
+            --title "PECL stable extension source $tag" \
+            --notes 'Stable PECL source archive, checked by package.xml version/name and SHA256. Ubuntu 24.04 system PHP 8.3 compile/load smoke passed. PECL does not provide an independent verified GPG signature here; upstream HTTPS and authenticated GitHub Actions are the trust origins. Each IVPS PHP 8.3/8.4/8.5 build must separately validate ABI before activation. THIS IS SOURCE, not a precompiled .so.'
+          gh release upload "$tag" "$tarball" SHA256SUMS manifest.json
+          mkdir -p "$RUNNER_TEMP/pecl-verify"
+          gh release download "$tag" --dir "$RUNNER_TEMP/pecl-verify"
+          (cd "$RUNNER_TEMP/pecl-verify" && sha256sum -c SHA256SUMS)
+          cmp "$RUNNER_TEMP/pecl-verify/manifest.json" manifest.json
+          cmp "$RUNNER_TEMP/pecl-verify/SHA256SUMS" SHA256SUMS
+          gh release edit "$tag" --draft=false

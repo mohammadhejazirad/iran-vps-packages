@@ -9,6 +9,14 @@ on:
     workflows: ["Mirror official PHP.net source (8.3, 8.4, 8.5)"]
     types: [completed]
     branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/test-php-install.yml
+      - scripts/install/php.sh
+      - scripts/sync/pecl.py
+      - scripts/install/php-extension.sh
+      - data/php-extensions.json
+      - tests/smoke-pecl-source.sh
   workflow_dispatch:
 
 permissions:
@@ -16,13 +24,13 @@ permissions:
 
 jobs:
   install-smoke:
-    if: ${{ (github.repository == 'mohammadhejazirad/iran-vps-packages' && (github.actor == 'mohammadhejazirad' || (github.event_name == 'workflow_run' && github.event.workflow_run.actor.login == 'mohammadhejazirad'))) && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.workflow_run.conclusion == 'success') }}
+    if: ${{ (github.repository == 'mohammadhejazirad/iran-vps-packages' && (github.actor == 'mohammadhejazirad' || (github.event_name == 'workflow_run' && github.event.workflow_run.actor.login == 'mohammadhejazirad'))) && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || github.event.workflow_run.conclusion == 'success') }}
     strategy:
       fail-fast: false
       matrix:
         minor: ['8.3', '8.4', '8.5']
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 110
     steps:
       - name: Checkout reviewed source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -36,6 +44,17 @@ jobs:
           PHP_MINOR: ${{ matrix.minor }}
           GH_TOKEN: ${{ github.token }}
         run: sudo PHP_MINOR="$PHP_MINOR" GH_TOKEN="$GH_TOKEN" bash scripts/install/php.sh
+      - name: Compile stable Redis, MongoDB and Imagick against EXACT IVPS PHP ABI
+        env:
+          PHP_MINOR: ${{ matrix.minor }}
+        run: |
+          set -Eeuo pipefail
+          php_bin="/opt/iran-vps/php/$PHP_MINOR/current/bin/php"
+          for ext in redis mongodb imagick; do
+            bundle="$RUNNER_TEMP/ivps-pecl-$ext"
+            python3 scripts/sync/pecl.py "$ext" --out "$bundle"
+            bash tests/smoke-pecl-source.sh "$ext" "$bundle" "$php_bin"
+          done
       - name: Assert PHP CLI, extension set, and independent FPM service
         env:
           PHP_MINOR: ${{ matrix.minor }}
@@ -47,7 +66,7 @@ jobs:
           test "$("$bin" -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')" = "$PHP_MINOR"
           systemctl is-active --quiet "$service"
           "$bin" -m | tee "$RUNNER_TEMP/php-modules.txt"
-          for ext in mbstring PDO pdo_mysql pdo_pgsql pdo_sqlite gd intl zip curl xml; do
+          for ext in mbstring PDO pdo_mysql pdo_pgsql pdo_sqlite gd intl zip curl xml soap xsl gmp bz2 ftp calendar shmop sysvmsg sysvsem sysvshm; do
             grep -Fxi "$ext" "$RUNNER_TEMP/php-modules.txt"
           done
           "$bin" -v

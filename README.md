@@ -6,6 +6,23 @@
 
 ## فارسی
 
+### مدیریت افزونه‌های PHP (Redis / MongoDB / Imagick / ...)
+
+IVPS از افزونه‌های PECL با سورس نسخه‌دار برای PHP **8.3، 8.4 و 8.5** پشتیبانی اولیه دارد. برای مثال:
+
+```bash
+sudo ivps self-update
+ivps php ext catalog
+ivps php ext list 8.4
+sudo ivps php ext install redis 8.4
+sudo ivps php ext install mongodb 8.4
+sudo ivps php ext install imagick 8.4
+sudo ivps php ext update redis 8.4
+```
+
+افزونه‌ها برای PHP رسمی IVPS کامپایل می‌شوند، نه PHP سیستم‌عامل. انتشار سورس در GitHub Releases و تست کامپایل شرط نصب است؛ **فهرست شدن افزونه به معنی آماده بودن Release نیست**. برای فعال‌کردن در FPM، ری‌استارت صریح لازم است. [راهنمای جامع افزونه‌های PHP](docs/fa/php-extensions.md).
+
+
 ### منوی تعاملی و انتخاب نسخه
 
 پس از نصب مدیریت‌کننده، اجرای **`ivps` بدون آرگومان** در ترمینال، منوی نصب، آپدیت، انتخاب نسخه و بررسی وضعیت را باز می‌کند. در اسکریپت‌های خودکار از آرگومان‌های CLI استفاده کنید:
@@ -145,6 +162,11 @@ iran-vps-packages/
 فایل‌های Releases به Redirect و CDNهای GitHub وابسته‌اند. اگر روی VPS ایران بسته‌ها دریافت نشدند، باید از سیستم قابل‌دسترسی دیگری دانلود و با هش تطبیق داده شوند. این پروژه راه عبور از محدودیت شبکه را تضمین نمی‌کند. نرم‌افزارها مجوز مستقل خود را دارند و هرگونه بازتوزیع باید با مجوزهای آن‌ها سازگار باشد.
 
 ## English
+
+### Version-specific PHP extension installation
+
+The IVPS CLI supports curated stable PECL source builds for isolated PHP **8.3 / 8.4 / 8.5**. Use `ivps php ext catalog`, `sudo ivps php ext install redis 8.4`, `sudo ivps php ext install mongodb 8.5` and `sudo ivps php ext update imagick 8.4`. Source mirror publication and successful compatibility tests are prerequisites; an allowlisted extension is **not automatically a published artifact**. PHP-FPM restarts require explicit confirmation. [Extension guide](docs/en/php-extensions.md).
+
 
 ### Interactive IVPS menu and version selection
 
