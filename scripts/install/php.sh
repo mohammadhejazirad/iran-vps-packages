@@ -70,6 +70,19 @@ if [[ -z "$PHP_VERSION" ]]; then
   ' "$work/releases.json")" || { echo "No published official PHP $PHP_MINOR source release" >&2; exit 1; }
 fi
 tag="php-src-$PHP_VERSION"
+# Skip a repeated installation of the currently active healthy patch.
+existing_root="/opt/iran-vps/php/$PHP_MINOR"
+existing_prefix="$existing_root/releases/$PHP_VERSION"
+if [[ -x "$existing_prefix/bin/php" && -L "$existing_root/current" &&
+      "$(readlink -f "$existing_root/current")" == "$existing_prefix" ]]; then
+  existing_minor="$("$existing_prefix/bin/php" -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;' 2>/dev/null || true)"
+  if [[ "$existing_minor" == "$PHP_MINOR" ]] &&
+     systemctl is-active --quiet "ivps-php${PHP_MINOR//./}"; then
+    echo "PHP $PHP_VERSION already installed and healthy; no rebuild needed."
+    echo "CLI: $existing_root/current/bin/php"
+    exit 0
+  fi
+fi
 jq --arg tag "$tag" '[.[] | select(.tag_name==$tag and .draft==false and .prerelease==false)]
   | if length == 1 then .[0] else empty end' "$work/releases.json" > "$work/release.json"
 jq -e '.tag_name and (.assets|length==5)' "$work/release.json" >/dev/null || {
