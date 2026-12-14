@@ -284,7 +284,9 @@ srcdir="$work/src/$name-$version"
 chmod 0755 "$work"
 chown -R nobody:nogroup "$work/src"
 jobs="$(nproc)"; (( jobs <= 4 )) || jobs=4
-runuser -u nobody -- bash -c '
+# The untrusted upstream configure/build scripts must never inherit root's
+# GH_TOKEN, SSH_AUTH_SOCK, cloud credentials or other sensitive environment.
+runuser -u nobody -- env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp LANG=C LC_ALL=C bash -c '
  set -Eeuo pipefail
  cd "$1"
  "$2" >/dev/null
