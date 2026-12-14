@@ -209,8 +209,7 @@ jq -e --arg n "$name" --arg v "$version" --arg f "$filename" --arg tag "$tag" \
    and .upstream_url==("https://pecl.php.net/get/"+$f)
    and (.source_sha256|test("^[a-f0-9]{64}$"))' \
   "$work/manifest.json" >/dev/null || die 'Invalid mirror manifest'
-[[ "$(sha256sum "$work/$filename" | cut -d ' ' -f1)" ==
-   "$(jq -r '.source_sha256' "$work/manifest.json")" ]] ||
+[[ "$(sha256sum "$work/$filename" | cut -d ' ' -f1)" == "$(jq -r '.source_sha256' "$work/manifest.json")" ]] ||
   die 'Tarball digest not recorded in manifest'
 phpversion="$("$php" -r 'echo PHP_VERSION;')"
 python3 - "$work/manifest.json" "$phpversion" <<'PY'
