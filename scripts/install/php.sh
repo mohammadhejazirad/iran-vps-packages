@@ -70,6 +70,20 @@ if [[ -z "$PHP_VERSION" ]]; then
   ' "$work/releases.json")" || { echo "No published official PHP $PHP_MINOR source release" >&2; exit 1; }
 fi
 tag="php-src-$PHP_VERSION"
+# Same-minor patch updates only: never replace a newer PHP patch with an older
+# mirror snapshot, even if the source publication service is temporarily stale.
+active_bin="/opt/iran-vps/php/$PHP_MINOR/current/bin/php"
+if [[ -x "$active_bin" ]]; then
+  active_patch="$("$active_bin" -r 'echo PHP_VERSION;' 2>/dev/null || true)"
+  if [[ "$active_patch" =~ ^8[.](3|4|5)[.][0-9]+$ ]]; then
+    [[ "$active_patch" == "$PHP_MINOR".* ]] || {
+      echo "Active PHP branch conflicts with $PHP_MINOR" >&2; exit 1;
+    }
+    if dpkg --compare-versions "$active_patch" gt "$PHP_VERSION"; then
+      echo "Refusing PHP downgrade $active_patch -> $PHP_VERSION" >&2; exit 1;
+    fi
+  fi
+fi
 # Skip a repeated installation of the currently active healthy patch.
 existing_root="/opt/iran-vps/php/$PHP_MINOR"
 existing_prefix="$existing_root/releases/$PHP_VERSION"
