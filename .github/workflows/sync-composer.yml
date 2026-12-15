@@ -7,7 +7,7 @@ on:
       - .github/workflows/sync-composer.yml
       - scripts/sync/composer.sh
   schedule:
-    - cron: '19 5 * * 3'
+    - cron: '19 3 * * *'
   workflow_dispatch:
     inputs:
       force_verify:

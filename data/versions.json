@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "reviewed_at": "2026-12-14",
+  "reviewed_at": "2026-12-15",
   "required_os": [
     "22.04",
     "24.04",
@@ -21,8 +21,8 @@
       "legacy": [
         "14"
       ],
-      "mirror_status": "beta-publisher-under-test",
-      "notes": "PostgreSQL 14 is EOL as of 2026-11-12; explicit legacy opt-in is required."
+      "mirror_status": "verified-signed-release-ubuntu22-24-26",
+      "notes": "Signed PGDG mirror packages available for PostgreSQL 16/18/19 on all three Ubuntu LTS; PostgreSQL 14 is EOL and manual legacy only."
     },
     "mariadb": {
       "channels": [
@@ -30,16 +30,17 @@
         "11.8"
       ],
       "default": "12.3",
-      "mirror_status": "beta-publisher-under-test",
-      "notes": "LTS branches; never silently switch from MySQL or upgrade data format."
+      "mirror_status": "verified-signed-release-ubuntu22-24-26",
+      "notes": "Signed vendor snapshots available on three Ubuntu releases for MariaDB 11.8 and 12.3, patch update only; backups essential."
     },
     "mysql": {
       "channels": [
-        "8.4"
+        "8.4",
+        "distro"
       ],
       "default": "8.4",
-      "mirror_status": "planned-no-published-vendor-mirror",
-      "notes": "Community 8.4 LTS; Oracle redistribution and vendor-signed APT bundle verification are pending."
+      "mirror_status": "official-vendor-apt-online-not-github-mirrored",
+      "notes": "Vendor-signed MySQL 8.4 APT installation from repo.mysql.com; requires vendor network access, 26.04 distro also ships MySQL 8.4. No silent data migration."
     },
     "mongodb": {
       "channels": [
@@ -47,17 +48,17 @@
         "8.0"
       ],
       "default": "9.0",
-      "mirror_status": "planned-no-published-vendor-mirror",
-      "notes": "Vendor support is OS-specific. MongoDB 8.0 packages on Ubuntu 26.04 require an officially compatible vendor package."
+      "mirror_status": "official-vendor-apt-online-not-github-mirrored",
+      "notes": "Vendor-signed upstream MongoDB Community APT; exact Ubuntu support required. MongoDB 8 on Ubuntu 26.04 blocked until separately verified."
     },
     "redis": {
       "channels": [
-        "8.12",
-        "8.2"
+        "official",
+        "distro"
       ],
-      "default": "8.12",
-      "mirror_status": "planned-no-published-vendor-mirror",
-      "notes": "Redis upstream licensing and exact source redistribution review are required."
+      "default": "official",
+      "mirror_status": "official-redis-apt-online-not-github-mirrored",
+      "notes": "Redis official signed APT when selected. Distro APT mode remains available."
     },
     "nginx": {
       "channels": [
@@ -66,8 +67,8 @@
         "distro"
       ],
       "default": "stable",
-      "mirror_status": "ubuntu-apt-only",
-      "notes": "Official stable and mainline package mirroring requires vendor signature and test approval."
+      "mirror_status": "official-nginx-signed-apt-online",
+      "notes": "Nginx stable/mainline official signed APT; distro mode from Ubuntu. Service maintenance window required."
     },
     "php": {
       "channels": [
@@ -76,7 +77,8 @@
         "8.3"
       ],
       "default": "8.5",
-      "mirror_status": "beta-noble-amd64"
+      "mirror_status": "verified-official-source-on-noble-amd64",
+      "notes": "Daily source publisher; patch-only update 8.3.x/8.4.x/8.5.x, Ubuntu 24.04 amd64 installer only."
     },
     "composer": {
       "channels": [
@@ -95,17 +97,24 @@
     },
     "nodejs": {
       "channels": [
+        "26",
+        "24",
+        "22",
         "distro"
       ],
-      "default": "distro",
-      "mirror_status": "ubuntu-apt-only"
+      "default": "26",
+      "mirror_status": "verified-upstream-gpg-mirror-workflow",
+      "notes": "LTS Node 22/24/26; signed upstream binary archives and per-minor patch-only updates. Distro fallback not latest."
     },
     "golang": {
       "channels": [
+        "1.27",
+        "1.26",
         "distro"
       ],
-      "default": "distro",
-      "mirror_status": "ubuntu-apt-only"
+      "default": "1.27",
+      "mirror_status": "official-go-https-sha256-mirror-workflow",
+      "notes": "Pinned Go 1.26 and 1.27 patch series; official go.dev archive hashes; no independent GPG signature."
     },
     "rust": {
       "channels": [

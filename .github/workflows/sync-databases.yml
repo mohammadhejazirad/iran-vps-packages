@@ -8,7 +8,7 @@ on:
       - scripts/install/database.py
       - scripts/smoke-database.sh
   schedule:
-    - cron: '39 5 * * 3'
+    - cron: '39 5 * * *'
   workflow_dispatch:
     inputs:
       family:

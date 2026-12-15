@@ -1,0 +1,60 @@
+name: Monitor upstream signed APT availability on Ubuntu 22/24/26
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/test-vendor-apt.yml
+      - scripts/install/vendor-apt.py
+  pull_request:
+    paths:
+      - .github/workflows/test-vendor-apt.yml
+      - scripts/install/vendor-apt.py
+  schedule:
+    - cron: '55 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'mohammadhejazirad/iran-vps-packages' && github.actor == 'mohammadhejazirad' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        ubuntu: ['22.04', '24.04', '26.04']
+        vendor:
+          - {product: mongodb, branch: '9.0'}
+          - {product: mysql, branch: '8.4'}
+          - {product: redis, branch: official}
+          - {product: nginx, branch: stable}
+    name: ${{ matrix.vendor.product }} ${{ matrix.vendor.branch }} / Ubuntu ${{ matrix.ubuntu }}
+    steps:
+      - name: Checkout reviewed vendor repo policy
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Verify GPG-trusted upstream APT candidate without installing any server
+        shell: bash
+        env:
+          UBUNTU: ${{ matrix.ubuntu }}
+          PRODUCT: ${{ matrix.vendor.product }}
+          BRANCH: ${{ matrix.vendor.branch }}
+        run: |
+          set -Eeuo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/project:ro" \
+            -e PRODUCT -e BRANCH \
+            "ubuntu:$UBUNTU" bash -ec '
+              set -Eeuo pipefail
+              apt-get update -qq
+              apt-get install -y --no-install-recommends \
+                ca-certificates gnupg python3 >/dev/null
+              python3 /project/scripts/install/vendor-apt.py \
+                install "$PRODUCT" "$BRANCH" --verify-only
+              echo "Signed vendor APT metadata verified; service not installed"
+            '
