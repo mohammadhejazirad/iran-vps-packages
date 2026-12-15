@@ -1,0 +1,75 @@
+name: Test official Node.js and Go mirror releases on Ubuntu 22/24/26
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/test-runtimes.yml
+      - scripts/sync/runtime.py
+      - scripts/install/runtime.py
+      - tests/test_runtime.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    if: github.repository == 'mohammadhejazirad/iran-vps-packages' && github.actor == 'mohammadhejazirad' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - {product: nodejs, channel: '22'}
+          - {product: nodejs, channel: '24'}
+          - {product: nodejs, channel: '26'}
+          - {product: golang, channel: '1.26'}
+          - {product: golang, channel: '1.27'}
+    name: ${{ matrix.product }} ${{ matrix.channel }} original source / 3 Ubuntu
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Verify GPG and upstream SHA, archive and signer
+        env:
+          PRODUCT: ${{ matrix.product }}
+          CHANNEL: ${{ matrix.channel }}
+        run: |
+          set -Eeuo pipefail
+          python3 scripts/sync/runtime.py "$PRODUCT" "$CHANNEL" --out "$RUNNER_TEMP/runtime"
+          (cd "$RUNNER_TEMP/runtime" && sha256sum -c SHA256SUMS)
+      - name: Verify actual archive extraction and execution on three Ubuntu releases
+        env:
+          PRODUCT: ${{ matrix.product }}
+        run: |
+          set -Eeuo pipefail
+          for ubuntu in 22.04 24.04 26.04; do
+            docker run --rm -e PRODUCT="$PRODUCT" \
+              -v "$RUNNER_TEMP/runtime:/bundle:ro" \
+              "ubuntu:$ubuntu" bash -ec '
+                set -Eeuo pipefail
+                apt-get update -qq
+                apt-get install -y --no-install-recommends jq xz-utils ca-certificates >/dev/null
+                cd /tmp
+                filename="$(jq -er .filename /bundle/manifest.json)"
+                case "$filename" in
+                  node-*.tar.xz|go*.tar.gz) ;;
+                  *) exit 2 ;;
+                esac
+                tar -xf "/bundle/$filename" --no-same-owner
+                if [[ "$PRODUCT" == nodejs ]]; then
+                  root="$(basename "$filename" .tar.xz)"
+                  export PATH="$PWD/$root/bin:$PATH"
+                  "$root/bin/node" --version
+                  "$root/bin/npm" --version
+                  "$root/bin/node" -e "require(\"assert\").strictEqual(3*7,21)"
+                else
+                  ./go/bin/go version
+                  ./go/bin/go env GOVERSION
+                fi
+                echo "Ubuntu $ubuntu runtime smoke: success"
+              '
+          done

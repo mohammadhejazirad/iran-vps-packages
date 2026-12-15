@@ -10,7 +10,8 @@ for path in README.md SECURITY.md LICENSE .github/workflows/validate.yml \
   scripts/install/php-extension.sh scripts/sync/pecl.py \
   scripts/install/runtime.py scripts/sync/runtime.py \
   scripts/install/vendor-apt.py tests/test_runtime.py \
-  .github/workflows/sync-runtimes.yml docs/fa/production.md \
+  .github/workflows/sync-runtimes.yml .github/workflows/test-runtimes.yml \
+  .github/workflows/test-vendor-apt.yml docs/fa/production.md \
   data/php-extensions.json .github/workflows/sync-pecl-extensions.yml \
   .github/workflows/test-pecl-source.yml docs/fa/php-extensions.md \
   scripts/smoke-database.sh data/versions.json \
