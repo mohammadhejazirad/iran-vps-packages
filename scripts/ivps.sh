@@ -41,17 +41,17 @@ PRODUCT      SOURCE                           STATUS
 php          signed PHP.net GitHub Release    beta; Ubuntu 24.04 amd64
 docker       signed vendor GitHub Release     beta; Ubuntu 24.04 amd64
 composer     original PHAR GitHub Release     beta; Ubuntu 24.04 amd64
-nginx        Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
-mysql        Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
+nginx        distro / official signed APT   Ubuntu distro or official stable/mainline (online)
+mysql        distro / official signed APT   Ubuntu distro or MySQL 8.4 LTS (online)
 mariadb      Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
 postgresql   Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
-redis        Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
-nodejs       Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
-golang       Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
+redis        distro / official signed APT   Ubuntu distro or Redis official (online)
+nodejs       official GPG-verified mirror      Node 22/24/26 LTS, signed snapshots with same-major patch updates
+golang       go.dev SHA256 verified mirror    Go 1.26/1.27, same-branch patch updates
 rust         Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
 git          Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
 certbot      Ubuntu configured APT            available: 22.04/24.04/26.04 (distro versions)
-mongodb      no verified IVPS mirror          unsupported: install intentionally refused
+mongodb      official signed vendor APT      MongoDB 9.0/8.0 (online; OS support enforced)
 PACKAGES
 }
 self_update(){
