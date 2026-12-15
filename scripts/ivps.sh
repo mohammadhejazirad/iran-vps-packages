@@ -5,13 +5,17 @@ umask 022
 REPO=mohammadhejazirad/iran-vps-packages
 BASE=/opt/iran-vps/manager
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-FILES=(scripts/ivps.sh scripts/menu.sh scripts/php-global.sh scripts/doctor.sh scripts/install/php.sh scripts/install/php-extension.sh scripts/install/docker.sh scripts/install/composer.sh scripts/install/system.sh scripts/install/database.py data/versions.json data/php-extensions.json)
+FILES=(scripts/ivps.sh scripts/menu.sh scripts/php-global.sh scripts/doctor.sh scripts/install/php.sh scripts/install/php-extension.sh scripts/install/runtime.py scripts/install/vendor-apt.py scripts/install/docker.sh scripts/install/composer.sh scripts/install/system.sh scripts/install/database.py data/versions.json data/php-extensions.json)
 die(){ echo "ivps: $*" >&2; exit 1; }
 usage(){
 cat <<'HELP'
 ivps [menu] | self-update | list | versions [PRODUCT] | version | doctor | status [php]
 ivps install php 8.4 [--global] | update php 8.4 [--global]
 ivps php use 8.5 | php unset | php extensions 8.4
+ivps install nodejs 26 [--global] | update nodejs [26] [--global]
+ivps install golang 1.27 [--global] | update golang [1.27] [--global]
+ivps install mongodb 9.0 | update mongodb 9.0 --backup-confirmed --allow-service-restart
+ivps install mysql 8.4 | install nginx stable|mainline | install redis official
 ivps php ext catalog | php ext list 8.4
 sudo ivps php ext install redis 8.4 [--restart-fpm]
 sudo ivps php ext update mongodb 8.5 [--restart-fpm]
@@ -22,8 +26,8 @@ ivps install|update postgresql {14|16|18|19} | mariadb {11.8|12.3}
 ivps install|update nginx|mysql|mariadb|postgresql|redis|nodejs|golang|rust|git|certbot
 Versioned DB updates require --allow-service-restart and --backup-confirmed.
 PostgreSQL 14 is EOL: install requires --allow-eol.
-MongoDB: no verified mirror is available.
-PHP/Docker/Composer require Ubuntu 24.04 amd64. Other products use Ubuntu APT.
+MongoDB/MySQL/Redis/Nginx vendor channels require HTTPS access to signed upstream APT repositories.
+PHP/Docker/Composer require Ubuntu 24.04 amd64. Node.js/Go/vendor APT: Ubuntu 22.04/24.04/26.04 amd64.
 HELP
 }
 root_required(){ [[ "$EUID" == 0 ]] || die 'Run with sudo'; }
@@ -159,6 +163,16 @@ main(){
           else echo "PHP $minor: not installed"; fi
         done
         bash "$(file php-global.sh)" status
+      elif [[ "$name" == nodejs || "$name" == golang ]]; then
+        local branch
+        for branch in $( [[ "$name" == nodejs ]] && echo '22 24 26' || echo '1.26 1.27'); do
+          local executable="/opt/iran-vps/runtime/$name/$branch/current/bin"
+          if [[ -x "$executable/$( [[ "$name" == nodejs ]] && echo node || echo go )" ]]; then
+            python3 "$(file install/runtime.py)" status "$name" "$branch"
+          else
+            echo "$name $branch: not installed"
+          fi
+        done
       else
         command -v "$name" || echo "$name not found"
       fi ;;
@@ -190,9 +204,22 @@ main(){
           [[ "$#" -ge 2 ]] || die 'Usage: ivps install|update php-ext NAME PHP_MINOR [OPTIONS]'
           bash "$(file install/php-extension.sh)" "$action" "$@" ;;
         php)
-          [[ "$#" -ge 1 ]] || die 'Specify PHP minor'
+          if [[ "$#" == 0 && "$action" == update ]]; then
+            local installed_minors=() found_minor
+            for found_minor in 8.3 8.4 8.5; do
+              [[ ! -x "/opt/iran-vps/php/$found_minor/current/bin/php" ]] ||
+                installed_minors+=("$found_minor")
+            done
+            [[ "${#installed_minors[@]}" == 1 ]] ||
+              die 'PHP update without VERSION requires exactly one installed PHP minor'
+            set -- "${installed_minors[0]}"
+          fi
+          [[ "$#" -ge 1 ]] || die 'Specify PHP minor: 8.3|8.4|8.5'
           minor="$1"; shift
           minor_ok "$minor" || die 'Unsupported PHP version'
+          if [[ "$action" == update && ! -x "/opt/iran-vps/php/$minor/current/bin/php" ]]; then
+            die "PHP $minor is not installed; use install first"
+          fi
           flag=''
           if [[ "$#" -gt 0 ]]; then
             [[ "$#" == 1 && "$1" == --global ]] || die 'Unexpected PHP option'
@@ -200,6 +227,26 @@ main(){
           fi
           PHP_MINOR="$minor" bash "$(file install/php.sh)"
           if [[ "$flag" == yes ]]; then bash "$(file php-global.sh)" use "$minor"; fi ;;
+        nodejs|golang|go)
+          [[ "$name" != go ]] || name=golang
+          local runtime_args=("$action" "$name")
+          local runtime_major=''
+          if [[ "$#" -gt 0 && "$1" != --global ]]; then
+            runtime_major="$1"; shift
+          fi
+          case "$name:$runtime_major" in
+            nodejs:|nodejs:22|nodejs:24|nodejs:26|golang:|golang:1.26|golang:1.27) ;;
+            *) die 'Invalid runtime branch: Node.js 22/24/26, Go 1.26/1.27' ;;
+          esac
+          if [[ -z "$runtime_major" && "$action" == install ]]; then
+            die "Specify a branch for installation (e.g. ivps install $name 26)"
+          fi
+          if [[ -n "$runtime_major" ]]; then runtime_args+=("$runtime_major"); fi
+          if [[ "$#" -gt 0 ]]; then
+            [[ "$#" == 1 && "$1" == --global ]] || die 'Unexpected runtime option'
+            runtime_args+=(--global)
+          fi
+          python3 "$(file install/runtime.py)" "${runtime_args[@]}" ;;
         docker)
           flag=''
           if [[ "$#" -gt 0 ]]; then
@@ -248,24 +295,50 @@ main(){
             IVPS_ALLOW_SERVICE_RESTART='' bash "$(file install/system.sh)" "$name" "$action"
           fi ;;
         nginx)
-          if [[ "$#" -eq 1 ]]; then
-            case "$1" in
-              distro) ;; 
-              stable|mainline) die 'Nginx official stable/mainline mirror is not published yet; choose distro APT until signed mirror is verified' ;;
-              *) die 'Nginx channel must be distro/stable/mainline' ;;
+          if [[ "$#" -gt 0 && ( "$1" == stable || "$1" == mainline ) ]]; then
+            channel="$1"; shift
+            local argv=("$action" nginx "$channel")
+            if [[ "$action" == update ]]; then
+              [[ "$#" == 1 && "$1" == --allow-service-restart ]] ||
+                die 'Nginx vendor update requires --allow-service-restart'
+              argv+=(--allow-service-restart)
+            else
+              [[ "$#" == 0 ]] || die 'Unexpected nginx options'
+            fi
+            python3 "$(file install/vendor-apt.py)" "${argv[@]}"
+          else
+            [[ "$#" == 0 || ( "$#" == 1 && "$1" == distro ) ]] ||
+              die 'Nginx channel must be distro/stable/mainline'
+            IVPS_ALLOW_SERVICE_RESTART='' bash "$(file install/system.sh)" "$name" "$action"
+          fi ;;
+        mysql|mongodb|redis)
+          channel=''
+          if [[ "$#" -gt 0 && "$1" != --allow-service-restart && "$1" != --backup-confirmed ]]; then
+            channel="$1"; shift
+          fi
+          if [[ "$name" == mongodb && -z "$channel" ]]; then channel=9.0; fi
+          if [[ "$name" == mysql && -z "$channel" || "$name" == redis && -z "$channel" ]]; then
+            if [[ "$#" -gt 0 ]]; then
+              [[ "$#" == 1 && "$1" == --allow-service-restart ]] ||
+                die 'Unexpected distro database option'
+              flag=yes
+            else flag=''; fi
+            IVPS_ALLOW_SERVICE_RESTART="$flag" bash "$(file install/system.sh)" "$name" "$action"
+          else
+            case "$name:$channel" in
+              mongodb:9.0|mongodb:8.0|mysql:8.4|redis:official) ;;
+              *) die 'Unsupported official vendor channel. See ivps versions' ;;
             esac
-            shift
-          fi
-          [[ "$#" == 0 ]] || die 'Usage: ivps install nginx [distro]'
-          IVPS_ALLOW_SERVICE_RESTART='' bash "$(file install/system.sh)" "$name" "$action" ;;
-        mysql)
-          if [[ "$#" -eq 1 ]]; then
-            [[ "$1" == 8.4 ]] || die 'Only MySQL 8.4 LTS is catalogued'
-            die 'MySQL 8.4 mirror is not published; Ubuntu APT mysql-server does not guarantee this branch. Run: ivps install mysql'
-          fi
-          [[ "$#" == 0 ]] || die 'Unexpected MySQL option'
-          IVPS_ALLOW_SERVICE_RESTART='' bash "$(file install/system.sh)" "$name" "$action" ;;
-        mongodb) die 'No verified MongoDB mirror installer available; refusing untrusted source' ;;
+            local argv=("$action" "$name" "$channel")
+            if [[ "$action" == update ]]; then
+              [[ "$#" == 2 && "$1" == --allow-service-restart && "$2" == --backup-confirmed ]] ||
+                die 'Vendor database update requires --allow-service-restart --backup-confirmed'
+              argv+=(--allow-service-restart --backup-confirmed)
+            else
+              [[ "$#" == 0 ]] || die 'Unexpected database installation options'
+            fi
+            python3 "$(file install/vendor-apt.py)" "${argv[@]}"
+          fi ;;
         *)
           system_ok "$name" || die "Unknown product $name"
           flag=''
