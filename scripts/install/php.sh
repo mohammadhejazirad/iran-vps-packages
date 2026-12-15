@@ -46,7 +46,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 mkdir -m 0700 "$work/gnupg"
-api="https://api.github.com/repos/$REPO/releases?per_page=100"
+api="https://api.github.com/repos/$REPO/releases"
 # GitHub Actions shared runner IPs are often rate-limited. Authenticate API
 # metadata requests when GH_TOKEN is present; users on ordinary VPS may use
 # the unauthenticated public API. Never pass this token to asset redirects.
@@ -54,10 +54,18 @@ api_headers=()
 if [[ -n "${GH_TOKEN:-}" ]]; then
   api_headers=(-H "Authorization: Bearer $GH_TOKEN")
 fi
-curl --proto '=https' --tlsv1.2 -fSs \
-  --retry 4 --connect-timeout 20 --max-time 120 \
-  "${api_headers[@]}" "$api" -o "$work/releases.json"
-jq -e 'type == "array"' "$work/releases.json" >/dev/null || exit 1
+# Other product mirrors share this repository; a single 100-release API page
+# can omit still-supported PHP branches after enough Node/Go/DB snapshots.
+: > "$work/releases.ndjson"
+for page in {1..20}; do
+  curl --proto '=https' --tlsv1.2 -fSs \
+    --retry 4 --connect-timeout 20 --max-time 120 \
+    "${api_headers[@]}" "$api?per_page=100&page=$page" -o "$work/page.json"
+  jq -e 'type == "array"' "$work/page.json" >/dev/null || exit 1
+  jq -c '.[]' "$work/page.json" >> "$work/releases.ndjson"
+  [[ "$(jq length "$work/page.json")" == 100 ]] || break
+done
+jq -s '.' "$work/releases.ndjson" > "$work/releases.json"
 
 if [[ -z "$PHP_VERSION" ]]; then
   # API output is versioned and releases with other product families are ignored.
@@ -70,6 +78,20 @@ if [[ -z "$PHP_VERSION" ]]; then
   ' "$work/releases.json")" || { echo "No published official PHP $PHP_MINOR source release" >&2; exit 1; }
 fi
 tag="php-src-$PHP_VERSION"
+# Same-minor patch updates only: never replace a newer PHP patch with an older
+# mirror snapshot, even if the source publication service is temporarily stale.
+active_bin="/opt/iran-vps/php/$PHP_MINOR/current/bin/php"
+if [[ -x "$active_bin" ]]; then
+  active_patch="$("$active_bin" -r 'echo PHP_VERSION;' 2>/dev/null || true)"
+  if [[ "$active_patch" =~ ^8[.](3|4|5)[.][0-9]+$ ]]; then
+    [[ "$active_patch" == "$PHP_MINOR".* ]] || {
+      echo "Active PHP branch conflicts with $PHP_MINOR" >&2; exit 1;
+    }
+    if dpkg --compare-versions "$active_patch" gt "$PHP_VERSION"; then
+      echo "Refusing PHP downgrade $active_patch -> $PHP_VERSION" >&2; exit 1;
+    fi
+  fi
+fi
 # Skip a repeated installation of the currently active healthy patch.
 existing_root="/opt/iran-vps/php/$PHP_MINOR"
 existing_prefix="$existing_root/releases/$PHP_VERSION"

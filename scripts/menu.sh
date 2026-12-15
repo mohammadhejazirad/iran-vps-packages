@@ -76,6 +76,18 @@ choose_version() {
       printf 'Nginx: 1) Ubuntu APT  2) official Stable  3) official Mainline\n' >&2
       read -r -p 'Channel: ' choice || return 1
       case "$choice" in 1) echo distro ;; 2) echo stable ;; 3) echo mainline ;; *) return 1 ;; esac ;;
+    nodejs)
+      printf 'Node.js LTS: 1) 26 (Active)  2) 24 (Maintenance)  3) 22 (Maintenance)\n' >&2
+      read -r -p 'Branch: ' choice || return 1
+      case "$choice" in 1) echo 26 ;; 2) echo 24 ;; 3) echo 22 ;; *) return 1 ;; esac ;;
+    golang)
+      printf 'Go: 1) 1.27 (latest)  2) 1.26 (security-maintained)\n' >&2
+      read -r -p 'Branch: ' choice || return 1
+      case "$choice" in 1) echo 1.27 ;; 2) echo 1.26 ;; *) return 1 ;; esac ;;
+    redis)
+      printf 'Redis: 1) Ubuntu APT  2) official signed Redis APT\n' >&2
+      read -r -p 'Channel: ' choice || return 1
+      case "$choice" in 1) echo distro ;; 2) echo official ;; *) return 1 ;; esac ;;
     composer)
       printf 'Composer: 1) stable  2) lts\n' >&2
       read -r -p 'Channel: ' choice || return 1
@@ -133,7 +145,7 @@ menu_action() {
   local operation="$1" product version
   product="$(choose_product)" || return 0
   case "$product" in
-    php|postgresql|mariadb|mysql|mongodb|composer|nginx)
+    php|postgresql|mariadb|mysql|mongodb|composer|nginx|redis|nodejs|golang)
       version="$(choose_version "$product")" || { echo 'Canceled.'; return 0; } ;;
     *) version='' ;;
   esac
@@ -161,19 +173,37 @@ menu_action() {
     nginx)
       if [[ "$version" == distro ]]; then
         call_ivps "$operation" nginx
+      elif [[ "$operation" == update ]]; then
+        call_ivps update nginx "$version" --allow-service-restart
       else
-        call_ivps "$operation" nginx "$version"
+        call_ivps install nginx "$version"
       fi ;;
     mysql)
       if [[ "$version" == distro ]]; then
         if [[ "$operation" == update ]]; then
           call_ivps update mysql --allow-service-restart
         else call_ivps install mysql; fi
+      elif [[ "$operation" == update ]]; then
+        call_ivps update mysql "$version" --allow-service-restart --backup-confirmed
       else
-        call_ivps "$operation" mysql "$version"
+        call_ivps install mysql "$version"
       fi ;;
-    mongodb)
-      call_ivps "$operation" mongodb "$version" ;;
+    mongodb|redis)
+      if [[ "$product" == redis && "$version" == distro ]]; then
+        if [[ "$operation" == update ]]; then
+          call_ivps update redis --allow-service-restart
+        else call_ivps install redis; fi
+      elif [[ "$operation" == update ]]; then
+        call_ivps update "$product" "$version" --allow-service-restart --backup-confirmed
+      else
+        call_ivps install "$product" "$version"
+      fi ;;
+    nodejs|golang)
+      if [[ "$operation" == install ]]; then
+        call_ivps install "$product" "$version" --global
+      else
+        call_ivps update "$product" "$version"
+      fi ;;
     docker)
       if [[ "$operation" == update ]]; then
         call_ivps update docker --allow-service-restart

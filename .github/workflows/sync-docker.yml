@@ -6,7 +6,7 @@ on:
       - .github/workflows/sync-docker.yml
       - scripts/sync/docker.sh
   schedule:
-    - cron: '17 4 * * 3'
+    - cron: '17 2 * * *'
   workflow_dispatch:
     inputs:
       force_verify:

@@ -10,7 +10,7 @@ on:
       - tests/smoke-pecl-source.sh
       - data/php-extensions.json
   schedule:
-    - cron: '53 5 * * 3'
+    - cron: '53 6 * * *'
   workflow_dispatch:
     inputs:
       extension:

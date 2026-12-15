@@ -1,0 +1,158 @@
+name: Mirror verified Node.js LTS and Go runtime patches
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sync-runtimes.yml
+      - scripts/sync/runtime.py
+      - scripts/install/runtime.py
+      - tests/test_runtime.py
+  schedule:
+    - cron: '17 3,15 * * *'
+  workflow_dispatch:
+    inputs:
+      product:
+        description: Runtime to publish
+        type: choice
+        options: [all, nodejs, golang]
+        default: all
+      branch:
+        description: Optional branch (Node 22/24/26, Go 1.26/1.27)
+        type: string
+        default: ''
+      verify_existing:
+        description: Download and compare already-published releases
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ivps-official-runtime-publisher
+  cancel-in-progress: false
+
+jobs:
+  select:
+    if: github.repository == 'mohammadhejazirad/iran-vps-packages' && github.actor == 'mohammadhejazirad' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      include: ${{ steps.select.outputs.include }}
+    steps:
+      - id: select
+        env:
+          PRODUCT: ${{ inputs.product }}
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          set -Eeuo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          products = {'nodejs': ('22','24','26'), 'golang': ('1.26','1.27')}
+          product = os.environ.get('PRODUCT') or 'all'
+          branch = os.environ.get('BRANCH') or ''
+          if product not in (*products, 'all'):
+              raise SystemExit('Unknown runtime type')
+          selected = [{'product':p,'channel':v} for p,values in products.items()
+                      for v in values
+                      if (product in ('all',p) and branch in ('',v))]
+          if not selected:
+              raise SystemExit('Empty/invalid runtime version matrix')
+          print('include='+json.dumps(selected, separators=(',',':')))
+          PY
+  mirror:
+    needs: select
+    if: needs.select.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include: ${{ fromJSON(needs.select.outputs.include) }}
+    name: ${{ matrix.product }} ${{ matrix.channel }} official patch
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Fetch and verify official upstream archive, SHA, and Node release GPG
+        env:
+          PRODUCT: ${{ matrix.product }}
+          CHANNEL: ${{ matrix.channel }}
+        run: |
+          set -Eeuo pipefail
+          python3 scripts/sync/runtime.py "$PRODUCT" "$CHANNEL" --out "$RUNNER_TEMP/runtime"
+          (cd "$RUNNER_TEMP/runtime" && sha256sum -c SHA256SUMS)
+      - name: Native smoke on Ubuntu Server 22.04 / 24.04 / 26.04
+        shell: bash
+        env:
+          PRODUCT: ${{ matrix.product }}
+        run: |
+          set -Eeuo pipefail
+          for ubuntu in 22.04 24.04 26.04; do
+            echo "Testing runtime on Ubuntu $ubuntu"
+            docker run --rm -e PRODUCT="$PRODUCT" \
+              -v "$RUNNER_TEMP/runtime:/bundle:ro" "ubuntu:$ubuntu" bash -ec '
+                set -Eeuo pipefail
+                apt-get update -qq
+                apt-get install -y --no-install-recommends xz-utils jq ca-certificates libatomic1 >/dev/null
+                cd /tmp
+                filename="$(jq -er .filename /bundle/manifest.json)"
+                [[ "$filename" =~ ^(node-v[0-9.]+-linux-x64[.]tar[.]xz|go[0-9.]+[.]linux-amd64[.]tar[.]gz)$ ]]
+                tar -xf "/bundle/$filename" --no-same-owner
+                if [[ "$PRODUCT" == nodejs ]]; then
+                  root="$(basename "$filename" .tar.xz)"
+                  export PATH="$PWD/$root/bin:$PATH"
+                  "$root/bin/node" --version
+                  "$root/bin/npm" --version
+                  "$root/bin/node" -e "require(\"assert\").strictEqual(2+2,4)"
+                else
+                  ./go/bin/go version
+                  ./go/bin/go env GOVERSION
+                fi
+                echo 'Runtime smoke succeeded inside the selected Ubuntu userspace'
+              '
+          done
+      - name: Publish only after all three Ubuntu smoke checks pass
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERIFY_EXISTING: ${{ inputs.verify_existing == true && 'true' || 'false' }}
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/runtime"
+          tag="$(jq -er .release_tag manifest.json)"
+          [[ "$tag" =~ ^runtime-(nodejs|golang)-[0-9.]+-(v|go)[0-9.]+-linux-amd64$ ]]
+          (sha256sum -c SHA256SUMS)
+          if draft="$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            [[ "$draft" == false ]] || {
+              echo "::error::Existing incomplete draft: $tag. Inspect before retry."
+              exit 1
+            }
+            if [[ "$VERIFY_EXISTING" == true ]]; then
+              mkdir -p "$RUNNER_TEMP/runtime-verify"
+              gh release download "$tag" --dir "$RUNNER_TEMP/runtime-verify"
+              (cd "$RUNNER_TEMP/runtime-verify" && sha256sum -c SHA256SUMS)
+              cmp "$RUNNER_TEMP/runtime-verify/manifest.json" manifest.json
+              cmp "$RUNNER_TEMP/runtime-verify/SHA256SUMS" SHA256SUMS
+            fi
+            echo "Already published immutable runtime release: $tag"
+            exit 0
+          fi
+          gh release create "$tag" --draft --target "$GITHUB_SHA" \
+            --title "IVPS official upstream $tag" \
+            --notes 'Unmodified Linux upstream runtime. Node.js verified using signed SHASUMS and pinned release-key revision; Go verified against go.dev official checksum over HTTPS (no independent Go GPG signature). Tested by executing runtime on Ubuntu 22.04, 24.04 and 26.04. Each installation remains in its selected branch.'
+          # SHASUMS256.txt is a temporary verified plaintext extracted from the
+          # GPG-signed .asc, not a separately listed Release asset.
+          rm -f -- SHASUMS256.txt
+          gh release upload "$tag" ./*
+          mkdir -p "$RUNNER_TEMP/runtime-verify"
+          gh release download "$tag" --dir "$RUNNER_TEMP/runtime-verify"
+          (cd "$RUNNER_TEMP/runtime-verify" && sha256sum -c SHA256SUMS)
+          cmp "$RUNNER_TEMP/runtime-verify/manifest.json" manifest.json
+          cmp "$RUNNER_TEMP/runtime-verify/SHA256SUMS" SHA256SUMS
+          gh release edit "$tag" --draft=false

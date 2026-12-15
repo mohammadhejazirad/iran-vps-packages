@@ -7,7 +7,7 @@ on:
       - .github/workflows/sync-php.yml
       - scripts/sync/php.sh
   schedule:
-    - cron: '41 4 * * 3'
+    - cron: '41 1,13 * * *'
   workflow_dispatch:
     inputs:
       force_verify:

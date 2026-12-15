@@ -2,9 +2,29 @@
 
 [فارسی](#فارسی) · [English](#english) · [Security](SECURITY.md) · [Releases](https://github.com/mohammadhejazirad/iran-vps-packages/releases)
 
-> **v0.1 / Beta.** A *selective* package mirror, **not** a full Ubuntu mirror. No package is marked production-ready until it passes publishing CI **and** a real clean-VPS installation test. A GitHub Release is needed before a mirror-backed installer can succeed.
+> **Production readiness is evidence-based.** IVPS provides verified mirrors for selected products and signed online APT options for others; it is **not** a full Ubuntu mirror. Features are not certified on a specific Ubuntu until install/update/service/failure-path tests pass. See [production deployment and patch policy](docs/fa/production.md).
 
 ## فارسی
+
+### آپدیت امنیتی خودکار در همان شاخه و نصب دیتابیس‌ها
+
+ناشرهای GitHub Actions اکنون برای کشف و انتشار Patchهای جدید زمان‌بندی دارند؛ برای مثال PHP **8.4.x** بدون تغییر به 8.5، Node.js **26.x** بدون تغییر به 27 و Go **1.27.x** بدون تغییر به 1.28 به‌روزرسانی می‌شود.
+
+```bash
+sudo ivps self-update
+sudo ivps update php 8.4
+sudo ivps install nodejs 26 --global
+sudo ivps update nodejs 26
+sudo ivps install golang 1.27 --global
+sudo ivps update golang 1.27
+sudo ivps install mongodb 9.0
+sudo ivps install mysql 8.4
+sudo ivps install redis official
+sudo ivps install nginx stable
+```
+
+**دقت:** MongoDB، MySQL، Redis و Nginx در حالت `official`/`stable` از مخازن APT امضاشده **خود سازنده** دریافت می‌شوند؛ هنوز Mirror داخلی GitHub برای باینری آن‌ها نداریم. دسترسی مستقیم از VPS به دامنه رسمی لازم است. Node.js و Go پس از سبز شدن Workflow مربوطه، بسته‌های امضاشده/هش‌تأییدشده را در GitHub Releases منتشر می‌کنند. برای محیط Production، [سند عملیاتی نصب، آپدیت و بازیابی](docs/fa/production.md) را بخوانید.
+
 
 ### مدیریت افزونه‌های PHP (Redis / MongoDB / Imagick / ...)
 
@@ -36,7 +56,7 @@ sudo ivps install mariadb 12.3
 sudo ivps install nginx
 ```
 
-**PostgreSQL 14، 16، 18، 19 و MariaDB 11.8/12.3** برای Mirror نسخه‌دار برنامه‌ریزی و ابزار انتشار آزمایشی دارند؛ نصب نسخه‌دار فقط پس از ایجاد Release معتبر مربوط به همان Ubuntu قابل انجام است. PostgreSQL 14 از پشتیبانی خارج است. **MySQL، MongoDB، Redis و Nginx stable/mainline در این مرحله Mirror اختصاصی تأییدشده ندارند**؛ نصب بدون نسخه MySQL/Redis/Nginx از Ubuntu APT انجام می‌شود. [راهنمای منو و دیتابیس‌ها](docs/fa/databases.md).
+**PostgreSQL 16/18/19 و MariaDB 11.8/12.3** دارای Releaseهای امضاشده مخصوص هر سه Ubuntu هستند؛ PostgreSQL 14 پایان پشتیبانی دارد. **MySQL، MongoDB، Redis و Nginx stable/mainline Mirror داخلی GitHub ندارند ولی مسیر آنلاین APT امضاشده رسمی دارند**. نصب بدون نسخه MySQL/Redis/Nginx نیز از Ubuntu APT انجام می‌شود. [راهنمای منو و دیتابیس‌ها](docs/fa/databases.md).
 
 
 ### نصب مدیریت‌کننده IVPS از شاخه اصلی (main)
@@ -126,15 +146,15 @@ curl -fsSLo /tmp/ivps-doctor.sh https://raw.githubusercontent.com/mohammadhejazi
 | Git و Certbot | `git`, `certbot` | مخزن Ubuntu | اسکریپت آماده |
 | Composer Stable / LTS | `composer` | `getcomposer.org` PHAR + SHA-256 رسمی + attestation → GitHub Releases | **Beta — نیازمند تست VPS** |
 | Chrome for Testing | `chrome` | [ریپازیتوری مستقل](https://github.com/mohammadhejazirad/install-google-chrome-server) | مستقل |
-| Node.js, MongoDB, GitHub CLI, Caddy | `nodejs`, `mongodb`, `github-cli`, `caddy` | منابع رسمی در `catalog/` | **برنامه‌ریزی؛ نصب Mirror فعال نیست** |
+| Node.js / Go | `nodejs`, `golang` | سورس امضاشده Node / SHA رسمی go.dev → GitHub Releases | انتشار خودکار و تست سه Ubuntu در Workflow؛ نیازمند Release موفق |\n| MongoDB Community | `mongodb` | مخزن APT رسمی با Signed-By، آنلاین | نسخه 9.0/8.0؛ نیازمند دسترسی مستقیم و بررسی وضعیت سرور |\n| GitHub CLI, Caddy | `github-cli`, `caddy` | کاتالوگ | برنامه‌ریزی؛ هنوز نصب Mirror فعال نیست |
 
 نرم‌افزارهای `planned` عمداً با دستور نصب نامعتبر نمایش داده نمی‌شوند. هر کدام پس از تأیید امضای منبع، وابستگی‌ها، مجوز بازتوزیع و تست نسخه Ubuntu به چرخه انتشار اضافه می‌شوند.
 
 ### انتشار و به‌روزرسانی هفتگی
 
 - **GitHub Actions → Sync Docker Packages**: چهارشنبه‌ها، 04:17 UTC؛ با `Run workflow` اجرای دستی دارد.
-- **GitHub Actions → Mirror verified Composer PHAR**: چهارشنبه‌ها، 05:19 UTC؛ Stable و LTS، همراه اجرای دستی و بررسی مجدد SHA-256 و attestation.
-- **GitHub Actions → Mirror official PHP.net source**: چهارشنبه‌ها، 04:41 UTC برای PHP 8.3 و 8.4 و 8.5؛ اجرای دستی نیز دارد.
+- **GitHub Actions → Mirror verified Composer PHAR**: روزانه، Stable و LTS، همراه اجرای دستی و بررسی SHA-256 و attestation.
+- **GitHub Actions → Mirror official PHP.net source**: روزی دو بار برای آخرین Patch شاخه‌های PHP 8.3/8.4/8.5؛ اجرای دستی نیز دارد.\n- **GitHub Actions → Mirror verified Node.js LTS and Go runtime patches**: روزی دو بار برای Node 22/24/26 و Go 1.26/1.27؛ انتشار پس از تست همه Ubuntuها.
 - `force_verify=true` فایل‌های Release موجود را مجدداً دانلود و با Manifest بررسی می‌کند؛ فایل‌های منتشرشده بی‌دلیل جایگزین نمی‌شوند.
 - Docker با فایل‌های `.deb` منتشر می‌شود. انتشارهای جدید PHP با برچسب `php-src-*` شامل فایل سورس اصلی `.tar.xz`، امضای GPG، کلید عمومی امضاکننده، `SHA256SUMS` و `manifest.json` هستند. انتشارهای قدیمی PHP مبتنی بر Sury فقط برای سابقه باقی می‌مانند و نصب‌کننده جدید آن‌ها را استفاده نمی‌کند.
 - اگر مخزن Ubuntu معمولی سرور در دسترس نباشد، Dependencyهای سیستم‌عامل نیز ممکن است نصب نشوند.
@@ -162,6 +182,13 @@ iran-vps-packages/
 فایل‌های Releases به Redirect و CDNهای GitHub وابسته‌اند. اگر روی VPS ایران بسته‌ها دریافت نشدند، باید از سیستم قابل‌دسترسی دیگری دانلود و با هش تطبیق داده شوند. این پروژه راه عبور از محدودیت شبکه را تضمین نمی‌کند. نرم‌افزارها مجوز مستقل خود را دارند و هرگونه بازتوزیع باید با مجوزهای آن‌ها سازگار باشد.
 
 ## English
+
+### Security-patch automation without changing the selected runtime major
+
+GitHub Actions discover new stable patches and publish versioned artifacts without crossing PHP 8.4.x, Node.js 26.x or Go 1.27.x into a different branch. Install and explicitly patch-update with `sudo ivps install nodejs 26 --global`, `sudo ivps update nodejs 26`, `sudo ivps install golang 1.27 --global`, `sudo ivps update golang 1.27` and `sudo ivps update php 8.4`.
+
+MongoDB Community 9.0/8.0, MySQL 8.4, Redis official and Nginx stable/mainline are provisioned from **their official signed APT repositories online**; they are **not locally mirrored binary releases**. APT reachability and real backup/restore checks are mandatory for production. See the [production operating guide (Persian)](docs/fa/production.md).
+
 
 ### Version-specific PHP extension installation
 
@@ -243,7 +270,7 @@ Read the scripts before running downloaded code as root. Prefer pinning a review
 
 Docker and official PHP.net 8.3/8.4/8.5 source builds are **beta mirror-backed installers** for **Ubuntu 24.04 amd64 only**. Docker uses official signed APT metadata. PHP uses official php.net source archives, official API SHA-256 digests, and pinned release-manager GPG keys. PHP versions are compiled on the VPS into separate prefixes and FPM services; they do not change system /usr/bin/php. This is not an independent signature for assets. **Do not assume production certification from successful GitHub Actions alone.**
 
-MySQL, PostgreSQL, Redis and Nginx scripts use standard signed Ubuntu APT sources. Composer Stable/LTS is mirrored as the **unmodified official Composer.org PHAR** after upstream SHA-256 and GitHub attestation verification. Its upstream installer script is not redistributed. Chrome is covered in the [separate project](https://github.com/mohammadhejazirad/install-google-chrome-server). Node.js, MongoDB, Caddy and GitHub CLI are catalogued as *planned* until end-to-end verification and redistribution review are completed.
+MySQL, PostgreSQL, Redis and Nginx scripts use standard signed Ubuntu APT sources. Composer Stable/LTS is mirrored as the **unmodified official Composer.org PHAR** after upstream SHA-256 and GitHub attestation verification. Its upstream installer script is not redistributed. Chrome is covered in the [separate project](https://github.com/mohammadhejazirad/install-google-chrome-server). Node.js and Go have an official-source GitHub Releases publisher under integration verification; MongoDB has a guarded online vendor APT installer. Caddy and GitHub CLI remain catalogued but have no IVPS-specific mirror installer yet.
 
 Maintainers can start weekly or on-demand publishing from **Actions → Sync Docker Packages** and **Sync PHP/Laravel packages**, or use `force_verify=true` to check a previously published immutable-version Release. Every Release provides `.deb` payloads, `manifest.json` and `SHA256SUMS`.
 
