@@ -126,11 +126,20 @@ def resolve_channel(product, channel, action):
 
 
 def check_release(product, channel, work):
-    response = json_api(f"https://api.github.com/repos/{REPO}/releases?per_page=100&page=1")
+    # Shared GitHub Releases contain PHP/PECL/database assets as well. Scan
+    # paginated results so a maintained Node/Go branch never disappears.
+    releases = []
+    for page in range(1, 21):
+        response = json_api(f"https://api.github.com/repos/{REPO}/releases?per_page=100&page={page}")
+        if not isinstance(response, list):
+            fail("Invalid GitHub release list")
+        releases.extend(response)
+        if len(response) < 100:
+            break
     pattern = (rf"runtime-nodejs-{re.escape(channel)}-v[0-9]+[.][0-9]+[.][0-9]+-linux-amd64"
                if product == "nodejs" else
                rf"runtime-golang-{re.escape(channel)}-go[0-9]+[.][0-9]+[.][0-9]+-linux-amd64")
-    choices = [r for r in response if not r.get("draft") and not r.get("prerelease")
+    choices = [r for r in releases if not r.get("draft") and not r.get("prerelease")
                and re.fullmatch(pattern, r.get("tag_name", ""))]
     if not choices:
         fail(f"No official, tested {product} {channel} Release published in IVPS repository")

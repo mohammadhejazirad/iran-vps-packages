@@ -69,12 +69,18 @@ api_headers=(-H 'Accept: application/vnd.github+json')
 if [[ -n "${GH_TOKEN:-}" ]]; then
   api_headers+=(-H "Authorization: Bearer $GH_TOKEN")
 fi
-curl --proto '=https' --tlsv1.2 -fsS \
-  --retry 4 --connect-timeout 20 --max-time 120 \
-  "${api_headers[@]}" \
-  "https://api.github.com/repos/$REPO/releases?per_page=100" \
-  -o "$work/releases.json"
-jq -e 'type == "array"' "$work/releases.json" >/dev/null
+: > "$work/releases.ndjson"
+for page in {1..20}; do
+  curl --proto '=https' --tlsv1.2 -fsS \
+    --retry 4 --connect-timeout 20 --max-time 120 \
+    "${api_headers[@]}" \
+    "https://api.github.com/repos/$REPO/releases?per_page=100&page=$page" \
+    -o "$work/page.json"
+  jq -e 'type == "array"' "$work/page.json" >/dev/null
+  jq -c '.[]' "$work/page.json" >> "$work/releases.ndjson"
+  [[ "$(jq length "$work/page.json")" == 100 ]] || break
+done
+jq -s '.' "$work/releases.ndjson" > "$work/releases.json"
 
 if [[ -z "$COMPOSER_VERSION" ]]; then
   COMPOSER_VERSION="$(jq -er --arg channel "$COMPOSER_CHANNEL" '

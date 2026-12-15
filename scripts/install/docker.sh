@@ -19,14 +19,19 @@ api="https://api.github.com/repos/$REPO/releases"
 if [[ -n "$RELEASE_TAG" ]]; then
   [[ "$RELEASE_TAG" =~ ^docker-noble-amd64-[A-Za-z0-9._-]+$ ]] || exit 2
   url="$api/tags/$RELEASE_TAG"
+  curl --proto '=https' --tlsv1.2 --fail --location --retry 4 --connect-timeout 15 --max-time 120 "$url" -o "$work/release.json"
 else
-  # Query latest tagged Docker release (latest release endpoint may point to another product).
-  url="$api?per_page=100"
-fi
-curl --proto '=https' --tlsv1.2 --fail --location --retry 4 --connect-timeout 15 --max-time 120 "$url" -o "$work/release.json"
-if [[ -z "$RELEASE_TAG" ]]; then
-  jq '[.[] | select((.tag_name|startswith("docker-noble-amd64-")) and (.draft==false) and (.prerelease==false))] | sort_by(.published_at) | reverse | .[0] // empty' "$work/release.json" > "$work/selected.json"
-  mv "$work/selected.json" "$work/release.json"
+  # Support >100 shared PHP/PECL/DB snapshots. The selected Docker release
+  # might otherwise disappear from the first GitHub Releases page.
+  : > "$work/releases.ndjson"
+  for page in {1..20}; do
+    curl --proto '=https' --tlsv1.2 --fail --location --retry 4 --connect-timeout 15 --max-time 120 \
+      "$api?per_page=100&page=$page" -o "$work/page.json"
+    jq -e 'type == "array"' "$work/page.json" >/dev/null || exit 1
+    jq -c '.[]' "$work/page.json" >> "$work/releases.ndjson"
+    [[ "$(jq length "$work/page.json")" == 100 ]] || break
+  done
+  jq -s '[.[] | select((.tag_name|startswith("docker-noble-amd64-")) and (.draft==false) and (.prerelease==false))] | sort_by(.published_at) | reverse | .[0] // empty' "$work/releases.ndjson" > "$work/release.json"
 fi
 jq -e '.tag_name and (.assets|length>0) and (.draft==false)' "$work/release.json" >/dev/null || { echo 'No published Docker release found' >&2; exit 1; }
 tag="$(jq -r '.tag_name' "$work/release.json")"

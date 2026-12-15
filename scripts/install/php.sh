@@ -46,7 +46,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 mkdir -m 0700 "$work/gnupg"
-api="https://api.github.com/repos/$REPO/releases?per_page=100"
+api="https://api.github.com/repos/$REPO/releases"
 # GitHub Actions shared runner IPs are often rate-limited. Authenticate API
 # metadata requests when GH_TOKEN is present; users on ordinary VPS may use
 # the unauthenticated public API. Never pass this token to asset redirects.
@@ -54,10 +54,18 @@ api_headers=()
 if [[ -n "${GH_TOKEN:-}" ]]; then
   api_headers=(-H "Authorization: Bearer $GH_TOKEN")
 fi
-curl --proto '=https' --tlsv1.2 -fSs \
-  --retry 4 --connect-timeout 20 --max-time 120 \
-  "${api_headers[@]}" "$api" -o "$work/releases.json"
-jq -e 'type == "array"' "$work/releases.json" >/dev/null || exit 1
+# Other product mirrors share this repository; a single 100-release API page
+# can omit still-supported PHP branches after enough Node/Go/DB snapshots.
+: > "$work/releases.ndjson"
+for page in {1..20}; do
+  curl --proto '=https' --tlsv1.2 -fSs \
+    --retry 4 --connect-timeout 20 --max-time 120 \
+    "${api_headers[@]}" "$api?per_page=100&page=$page" -o "$work/page.json"
+  jq -e 'type == "array"' "$work/page.json" >/dev/null || exit 1
+  jq -c '.[]' "$work/page.json" >> "$work/releases.ndjson"
+  [[ "$(jq length "$work/page.json")" == 100 ]] || break
+done
+jq -s '.' "$work/releases.ndjson" > "$work/releases.json"
 
 if [[ -z "$PHP_VERSION" ]]; then
   # API output is versioned and releases with other product families are ignored.
