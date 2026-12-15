@@ -54,8 +54,6 @@ def profile(product, branch, distro):
     if product == "mongodb":
         if branch not in ("8.0", "9.0"):
             fail("MongoDB channels are 8.0 and 9.0")
-        if branch == "8.0" and distro == "resolute":
-            fail("MongoDB 8 on Ubuntu 26 requires a new vendor package/verification; use MongoDB 9.0")
         return {
             "key": f"https://pgp.mongodb.com/server-{branch.split('.')[0]}.asc",
             "source": (f"deb [arch=amd64 signed-by={key_path}] "
@@ -191,7 +189,16 @@ def check_candidate(args, cfg):
         fail("Signed vendor repository has no usable package for this Ubuntu release")
     if cfg["pinned_major"] and series(candidate) != cfg["pinned_major"]:
         fail(f"Vendor candidate {candidate} is outside chosen {args.product} branch")
+    # MongoDB officially supports Ubuntu 26.04 only from these patch
+    # baselines. Do not silently install older packages under Resolute.
+    if args.product == "mongodb" and ubuntu() == "resolute":
+        floor = "8.0.37" if args.channel == "8.0" else "9.0.4"
+        if subprocess.run(["dpkg", "--compare-versions", candidate, "lt", floor]).returncode == 0:
+            fail(f"MongoDB {args.channel} on Ubuntu 26.04 needs >= {floor} (found {candidate})")
     old = installed(args.product)
+    if args.product == "redis" and old and series(old) and series(candidate):
+        if series(old).split(".")[0] != series(candidate).split(".")[0]:
+            fail(f"Redis major upgrade {old} -> {candidate} requires an explicit migration plan")
     if old and subprocess.run(["dpkg", "--compare-versions", candidate, "lt", old]).returncode == 0:
         fail(f"Downgrade rejected: {old} -> {candidate}")
     if args.product == "nginx":

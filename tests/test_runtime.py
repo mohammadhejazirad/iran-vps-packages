@@ -82,8 +82,7 @@ class VendorAptTests(unittest.TestCase):
     def test_mongodb_branches_explicit(self):
         self.assertIn("mongodb-org/9.0", vendor.profile("mongodb", "9.0", "resolute")["source"])
         self.assertIn("mongodb-org/8.0", vendor.profile("mongodb", "8.0", "noble")["source"])
-        with self.assertRaises(ValueError):
-            vendor.profile("mongodb", "8.0", "resolute")
+        self.assertIn("mongodb-org/8.0", vendor.profile("mongodb", "8.0", "resolute")["source"])
         with self.assertRaises(ValueError):
             vendor.profile("mongodb", "7.0", "noble")
 
