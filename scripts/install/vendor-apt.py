@@ -166,7 +166,15 @@ def install_key(cfg, dest, working):
     if cfg["expected_keys"] and not observed.intersection(cfg["expected_keys"]):
         fail("Vendor key does not match pinned official fingerprint")
     dearmored = working / "vendor.gpg"
-    command("gpg", "--batch", "--yes", "--dearmor", "-o", str(dearmored), str(key_text))
+    # Several official vendors distribute their APT keyring as a binary GPG
+    # file, not ASCII armor. gpg --dearmor can return success without writing
+    # a file for an already-binary key; preserve the verified binary format.
+    if key_text.read_bytes().startswith(b"-----BEGIN PGP PUBLIC KEY BLOCK-----"):
+        command("gpg", "--batch", "--yes", "--dearmor", "-o", str(dearmored), str(key_text))
+        if not dearmored.is_file() or not dearmored.stat().st_size:
+            fail("Failed to dearmor official vendor public key")
+    else:
+        shutil.copyfile(key_text, dearmored)
     shutil.copyfile(dearmored, dest)
     dest.chmod(0o644)
 
