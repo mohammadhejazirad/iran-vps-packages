@@ -231,6 +231,27 @@ def verify_members(path, root_name):
         return members
 
 
+def ensure_runtime_libs(product):
+    if product != "nodejs":
+        return
+    import ctypes.util
+    if ctypes.util.find_library("atomic"):
+        return
+    # Node.js 26+ official Linux binaries may link libatomic.so.1.
+    # This package is signed by the configured Ubuntu APT repository.
+    print("Installing missing Node.js runtime library: libatomic1")
+    env = dict(os.environ, DEBIAN_FRONTEND="noninteractive")
+    subprocess.run(["apt-get", "-o", "Acquire::Retries=3", "update"],
+                   check=True, timeout=600, env=env)
+    plan = subprocess.check_output(
+        ["apt-get", "-s", "install", "-y", "--no-install-recommends", "libatomic1"],
+        text=True, timeout=120, env=env)
+    if re.search(r"^Remv ", plan, re.M):
+        fail("Installing libatomic1 would remove packages")
+    subprocess.run(["apt-get", "install", "-y", "--no-install-recommends", "--no-remove", "libatomic1"],
+                   check=True, timeout=600, env=env)
+
+
 def activate(product, channel, version, archive, work, global_mode):
     branch_root = ROOT / product / channel
     release_root = branch_root / "releases"
@@ -350,6 +371,7 @@ def main():
         try:
             tag, archive, needed = check_release(args.product, channel, work)
             version = verify_bundle(args.product, channel, tag, archive, needed, work)
+            ensure_runtime_libs(args.product)
             activate(args.product, channel, version, archive, work, args.global_mode)
         finally:
             shutil.rmtree(work, ignore_errors=True)
