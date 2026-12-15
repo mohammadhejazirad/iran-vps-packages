@@ -113,7 +113,7 @@ jobs:
                   ./go/bin/go version
                   ./go/bin/go env GOVERSION
                 fi
-                echo "Ubuntu runtime smoke passed"
+                echo 'Runtime smoke succeeded inside the selected Ubuntu userspace'
               '
           done
       - name: Publish only after all three Ubuntu smoke checks pass
