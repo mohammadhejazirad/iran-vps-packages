@@ -296,6 +296,9 @@ runuser -u nobody -- env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp LANG=C L
 module="$srcdir/modules/$name.so"
 [[ -s "$module" && ! -L "$module" ]] || die "Compiled module $name.so missing"
 install -m 0644 "$module" "$stage/$name.so"
+# mktemp creates a 0700 directory. PHP must traverse this release directory
+# after it is moved under releases/, otherwise extension loading fails EACCES.
+chmod 0755 "$stage"
 "$php" -n -d "$loader=$stage/$name.so" -r \
   'exit(extension_loaded($argv[1]) ? 0 : 1);' "$name" ||
   die 'Compiled extension failed ABI/load test'
