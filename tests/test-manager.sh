@@ -17,6 +17,9 @@ if bash scripts/ivps.sh php ext catalog extra >/dev/null 2>&1; then
 fi
 bash scripts/ivps.sh versions mariadb | grep -F '12.3' >/dev/null
 bash scripts/ivps.sh versions nginx | grep -F 'stable' >/dev/null
+bash scripts/ivps.sh versions nodejs | grep -F '26' >/dev/null
+bash scripts/ivps.sh versions golang | grep -F '1.27' >/dev/null
+bash scripts/ivps.sh list | grep -Fi 'nodejs' >/dev/null
 # Confirm a zero-argument invocation genuinely presents the interactive menu.
 if command -v script >/dev/null; then
   output="$(printf '0\n' | script -qfec 'bash scripts/ivps.sh' /dev/null)"
@@ -25,7 +28,7 @@ if command -v script >/dev/null; then
     exit 1
   }
 fi
-bash scripts/ivps.sh versions mongodb | grep -F 'planned' >/dev/null
+bash scripts/ivps.sh versions mongodb | grep -F 'official-vendor-apt-online' >/dev/null
 # Running IVPS with no arguments in a non-TTY environment must fail immediately.
 if ! test -t 0; then
   if bash scripts/ivps.sh </dev/null >/dev/null 2>&1; then
