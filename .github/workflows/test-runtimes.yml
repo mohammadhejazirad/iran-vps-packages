@@ -70,6 +70,6 @@ jobs:
                   ./go/bin/go version
                   ./go/bin/go env GOVERSION
                 fi
-                echo "Ubuntu $ubuntu runtime smoke: success"
+                echo 'Runtime smoke succeeded inside the selected Ubuntu userspace'
               '
           done
